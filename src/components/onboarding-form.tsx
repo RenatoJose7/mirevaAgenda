@@ -19,6 +19,7 @@ import {
   type BillingCycle,
   type PlanId,
 } from "@/lib/plans";
+import { formatBrazilianPhoneInput, formatCpfCnpjInput, formatPostalCodeInput, onlyDigits } from "@/lib/formatters";
 import { useThemeStyle } from "@/lib/use-theme-style";
 import { cn } from "@/lib/utils";
 
@@ -27,17 +28,23 @@ const schema = z.object({
   segment: z.string().optional(),
   cpfCnpj: z
     .string()
-    .min(1, "Informe CPF ou CNPJ para a cobrança.")
+    .min(1, "Informe CPF ou CNPJ para a cobranca.")
     .refine((value) => {
-      const digits = value.replace(/\D/g, "");
+      const digits = onlyDigits(value);
       return digits.length === 11 || digits.length === 14;
-    }, "Informe um CPF ou CNPJ válido."),
+    }, "Informe um CPF ou CNPJ valido."),
   whatsapp: z.string().optional(),
-  address: z
+  address: z.string().optional(),
+  postalCode: z
     .string()
-    .trim()
-    .min(1, "Informe o endereço do estabelecimento.")
-    .refine((value) => hasPostalCode(value), "Inclua o CEP no endereço para abrir o checkout do Asaas."),
+    .min(9, "Informe o CEP.")
+    .refine((value) => onlyDigits(value).length === 8, "Informe um CEP valido."),
+  street: z.string().min(2, "Informe a rua."),
+  number: z.string().min(1, "Informe o numero."),
+  complement: z.string().optional(),
+  neighborhood: z.string().min(2, "Informe o bairro."),
+  city: z.string().min(2, "Informe a cidade."),
+  state: z.string().min(2, "UF").max(2, "Use a UF com 2 letras."),
   note: z.string().optional(),
 });
 
@@ -61,6 +68,13 @@ export function OnboardingForm() {
       cpfCnpj: "",
       whatsapp: "",
       address: "",
+      postalCode: "",
+      street: "",
+      number: "",
+      complement: "",
+      neighborhood: "",
+      city: "",
+      state: "",
       note: "",
     },
   });
@@ -93,7 +107,13 @@ export function OnboardingForm() {
           name: values.name,
           segment: values.segment || null,
           whatsapp: values.whatsapp || null,
-          address: values.address || null,
+          postalCode: values.postalCode || null,
+          street: values.street || null,
+          number: values.number || null,
+          complement: values.complement || null,
+          neighborhood: values.neighborhood || null,
+          city: values.city || null,
+          state: values.state || null,
           themeKey: "mireva",
           bookingConfirmationMode: mode,
           planId: selectedPlan,
@@ -198,7 +218,11 @@ export function OnboardingForm() {
                         <Label htmlFor="business-cpf-cnpj">CPF/CNPJ para cobrança</Label>
                         <Input
                           id="business-cpf-cnpj"
-                          {...form.register("cpfCnpj")}
+                          {...form.register("cpfCnpj", {
+                            onChange: (event) => {
+                              form.setValue("cpfCnpj", formatCpfCnpjInput(event.target.value), { shouldValidate: true });
+                            },
+                          })}
                           inputMode="numeric"
                           placeholder="000.000.000-00 ou 00.000.000/0000-00"
                         />
@@ -208,18 +232,82 @@ export function OnboardingForm() {
                       </div>
                       <div className="space-y-2">
                         <Label htmlFor="business-whatsapp">WhatsApp</Label>
-                        <Input id="business-whatsapp" {...form.register("whatsapp")} placeholder="(11) 99999-0000" />
+                        <Input
+                          id="business-whatsapp"
+                          {...form.register("whatsapp", {
+                            onChange: (event) => {
+                              form.setValue("whatsapp", formatBrazilianPhoneInput(event.target.value));
+                            },
+                          })}
+                          inputMode="tel"
+                          placeholder="(11) 99999-0000"
+                        />
                       </div>
                       <div className="space-y-2">
-                        <Label htmlFor="business-address">Endereço</Label>
+                        <Label htmlFor="business-postal-code">CEP</Label>
                         <Input
-                          id="business-address"
-                          {...form.register("address")}
-                          placeholder="Rua, número - bairro, CEP 00000-000"
+                          id="business-postal-code"
+                          {...form.register("postalCode", {
+                            onChange: (event) => {
+                              form.setValue("postalCode", formatPostalCodeInput(event.target.value), { shouldValidate: true });
+                            },
+                          })}
+                          inputMode="numeric"
+                          placeholder="00000-000"
                         />
-                        {form.formState.errors.address && (
-                          <p className="text-sm text-destructive">{form.formState.errors.address.message}</p>
+                        {form.formState.errors.postalCode && (
+                          <p className="text-sm text-destructive">{form.formState.errors.postalCode.message}</p>
                         )}
+                      </div>
+                      <div className="space-y-2">
+                        <Label htmlFor="business-street">Rua</Label>
+                        <Input id="business-street" {...form.register("street")} placeholder="Rua das Flores" />
+                        {form.formState.errors.street && (
+                          <p className="text-sm text-destructive">{form.formState.errors.street.message}</p>
+                        )}
+                      </div>
+                      <div className="space-y-2">
+                        <Label htmlFor="business-number">Número</Label>
+                        <Input id="business-number" {...form.register("number")} placeholder="120" />
+                        {form.formState.errors.number && (
+                          <p className="text-sm text-destructive">{form.formState.errors.number.message}</p>
+                        )}
+                      </div>
+                      <div className="space-y-2">
+                        <Label htmlFor="business-neighborhood">Bairro</Label>
+                        <Input id="business-neighborhood" {...form.register("neighborhood")} placeholder="Centro" />
+                        {form.formState.errors.neighborhood && (
+                          <p className="text-sm text-destructive">{form.formState.errors.neighborhood.message}</p>
+                        )}
+                      </div>
+                      <div className="space-y-2">
+                        <Label htmlFor="business-city">Cidade</Label>
+                        <Input id="business-city" {...form.register("city")} placeholder="São Paulo" />
+                        {form.formState.errors.city && (
+                          <p className="text-sm text-destructive">{form.formState.errors.city.message}</p>
+                        )}
+                      </div>
+                      <div className="space-y-2">
+                        <Label htmlFor="business-state">UF</Label>
+                        <Input
+                          id="business-state"
+                          {...form.register("state", {
+                            onChange: (event) => {
+                              form.setValue("state", event.target.value.toUpperCase().replace(/[^A-Z]/g, "").slice(0, 2), {
+                                shouldValidate: true,
+                              });
+                            },
+                          })}
+                          placeholder="SP"
+                          maxLength={2}
+                        />
+                        {form.formState.errors.state && (
+                          <p className="text-sm text-destructive">{form.formState.errors.state.message}</p>
+                        )}
+                      </div>
+                      <div className="space-y-2">
+                        <Label htmlFor="business-complement">Complemento</Label>
+                        <Input id="business-complement" {...form.register("complement")} placeholder="Sala, bloco ou referência" />
                       </div>
                     </div>
                     <BusinessLogoField
@@ -444,8 +532,4 @@ function getOnboardingErrorMessage(message: string) {
   }
 
   return `Não foi possível criar o estabelecimento: ${message}`;
-}
-
-function hasPostalCode(value: string) {
-  return /\b\d{5}[-\s]?\d{3}\b/.test(value);
 }

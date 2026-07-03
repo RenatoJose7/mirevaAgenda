@@ -111,6 +111,19 @@ function fromFriendlyTimeInput(value: number, unit: FriendlyTimeUnit) {
   return unit === "hours" ? safeValue * 60 : safeValue;
 }
 
+function getNumberInputValue(value: number) {
+  return value === 0 ? "" : String(value);
+}
+
+function parseNumberInputValue(value: string, fallback = 0) {
+  if (value.trim() === "") {
+    return fallback;
+  }
+
+  const parsed = Number(value);
+  return Number.isFinite(parsed) && parsed >= 0 ? parsed : fallback;
+}
+
 function FieldHelp({ children }: { children: string }) {
   return <p className="text-xs leading-5 text-muted-foreground">{children}</p>;
 }
@@ -145,8 +158,9 @@ function MinutesField({
           min={min}
           max={max}
           className="pr-20"
-          value={value}
-          onChange={(event) => onChange(Number(event.target.value))}
+          value={getNumberInputValue(value)}
+          onFocus={(event) => event.target.select()}
+          onChange={(event) => onChange(parseNumberInputValue(event.target.value, 0))}
         />
         <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-xs font-medium text-muted-foreground">
           minutos
@@ -182,8 +196,11 @@ function HumanTimeField({
           id={id}
           type="number"
           min={0}
-          value={friendly.value}
-          onChange={(event) => onChange(fromFriendlyTimeInput(Number(event.target.value), friendly.unit))}
+          value={getNumberInputValue(friendly.value)}
+          onFocus={(event) => event.target.select()}
+          onChange={(event) =>
+            onChange(fromFriendlyTimeInput(parseNumberInputValue(event.target.value, 0), friendly.unit))
+          }
         />
         <select
           className="h-9 rounded-lg border bg-white px-3 text-sm"
@@ -235,6 +252,7 @@ export function AgendaView({
   businessId,
   businessName,
   themeKey,
+  bookingConfirmationMode,
   initialProfessionals,
   initialServices,
   initialLinks,
@@ -248,6 +266,7 @@ export function AgendaView({
   businessId: string;
   businessName: string;
   themeKey?: string | null;
+  bookingConfirmationMode: "automatic" | "manual";
   initialProfessionals: ProfessionalRecord[];
   initialServices: ServiceRecord[];
   initialLinks: ProfessionalServiceRecord[];
@@ -812,11 +831,13 @@ export function AgendaView({
                                   </div>
                                   <div className="flex flex-wrap gap-2">
                                     <StatusBadge status={appointment.status} />
-                                    {(["confirmed", "completed", "no_show", "cancelled"] as const).map((status) => (
+                                    {(["confirmed", "completed", "no_show", "cancelled"] as const)
+                                      .filter((status) => status !== "confirmed" || (bookingConfirmationMode === "manual" && appointment.status === "pending"))
+                                      .map((status) => (
                                       <Button key={status} variant="outline" onClick={() => updateStatus(appointment.id, status)}>
                                         {status === "confirmed" ? "Confirmar" : status === "completed" ? "Concluir" : status === "no_show" ? "Não apareceu" : "Cancelar"}
                                       </Button>
-                                    ))}
+                                      ))}
                                   </div>
                                 </div>
                               ) : (
@@ -963,7 +984,7 @@ export function AgendaView({
                 <div className="max-w-3xl space-y-1">
                   <h2 className="text-2xl font-semibold text-slate-950">Configuracoes de disponibilidade</h2>
                   <p className="text-sm text-muted-foreground">
-                    Defina como sua agenda deve funcionar para os clientes.
+                    Defina a agenda geral do profissional. Cada serviço usa estes horários e só altera a duração configurada em Serviços.
                   </p>
                 </div>
 
@@ -1072,11 +1093,12 @@ export function AgendaView({
                               min={1}
                               max={365}
                               className="pr-14"
-                              value={settingsDraft.booking_window_days}
+                              value={getNumberInputValue(settingsDraft.booking_window_days)}
+                              onFocus={(event) => event.target.select()}
                               onChange={(event) =>
                                 setSettingsDraft((current) => ({
                                   ...current,
-                                  booking_window_days: Number(event.target.value),
+                                  booking_window_days: Math.max(1, parseNumberInputValue(event.target.value, 1)),
                                 }))
                               }
                             />

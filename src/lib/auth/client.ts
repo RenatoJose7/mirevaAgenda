@@ -22,7 +22,7 @@ export async function getCurrentBusiness(supabase: SupabaseClient) {
 
   const { data: business } = await supabase
     .from("businesses")
-    .select("id,name,slug,segment,whatsapp,address,theme_key,booking_confirmation_mode")
+    .select("id,name,slug,segment,whatsapp,address,postal_code,street,number,complement,neighborhood,city,state,theme_key,booking_confirmation_mode")
     .eq("id", membership.business_id)
     .maybeSingle();
 

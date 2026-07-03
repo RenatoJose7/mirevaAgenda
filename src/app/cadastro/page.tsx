@@ -15,6 +15,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { buildAppUrl } from "@/lib/app-url";
 import { translateAuthError } from "@/lib/auth/messages";
 import { createClient } from "@/lib/supabase/client";
 
@@ -52,13 +53,12 @@ export default function CadastroPage() {
 
     try {
       const supabase = createClient();
-      const origin = window.location.origin;
       const email = values.email.trim().toLowerCase();
       const { data, error } = await supabase.auth.signUp({
         email,
         password: values.password,
         options: {
-          emailRedirectTo: `${origin}/auth/callback?next=/onboarding`,
+          emailRedirectTo: buildAppUrl("/auth/callback?next=/onboarding"),
           data: {
             full_name: values.name,
           },
@@ -151,12 +151,11 @@ export default function CadastroPage() {
 
     try {
       const supabase = createClient();
-      const origin = window.location.origin;
       const { error } = await supabase.auth.resend({
         type: "signup",
         email: pendingEmail,
         options: {
-          emailRedirectTo: `${origin}/auth/callback?next=/onboarding`,
+          emailRedirectTo: buildAppUrl("/auth/callback?next=/onboarding"),
         },
       });
 
@@ -182,11 +181,10 @@ export default function CadastroPage() {
 
     try {
       const supabase = createClient();
-      const origin = window.location.origin;
       const { error } = await supabase.auth.signInWithOAuth({
         provider: "google",
         options: {
-          redirectTo: `${origin}/auth/callback?next=/onboarding`,
+          redirectTo: buildAppUrl("/auth/callback?next=/onboarding"),
         },
       });
 

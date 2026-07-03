@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getCurrentUser } from "@/lib/auth/server";
+import { buildBusinessAddress, normalizeAddressField, normalizePostalCode, normalizeState } from "@/lib/business/address";
 import { planIds } from "@/lib/plans";
 import { createAdminClient, getAdminClientDiagnostics } from "@/lib/supabase/admin";
 
@@ -15,6 +16,13 @@ const schema = z.object({
   segment: z.string().trim().max(80).optional().nullable(),
   whatsapp: z.string().trim().max(40).optional().nullable(),
   address: z.string().trim().max(180).optional().nullable(),
+  postalCode: z.string().trim().max(9).optional().nullable(),
+  street: z.string().trim().max(120).optional().nullable(),
+  number: z.string().trim().max(20).optional().nullable(),
+  complement: z.string().trim().max(80).optional().nullable(),
+  neighborhood: z.string().trim().max(80).optional().nullable(),
+  city: z.string().trim().max(80).optional().nullable(),
+  state: z.string().trim().max(2).optional().nullable(),
   themeKey: z.enum(allowedThemes),
   bookingConfirmationMode: z.enum(allowedModes),
   planId: z.enum(planIds),
@@ -36,6 +44,16 @@ export async function POST(request: Request) {
   }
 
   const input = parsed.data;
+  const addressFields = {
+    postal_code: normalizePostalCode(input.postalCode),
+    street: normalizeAddressField(input.street),
+    number: normalizeAddressField(input.number, 20),
+    complement: normalizeAddressField(input.complement, 80),
+    neighborhood: normalizeAddressField(input.neighborhood, 80),
+    city: normalizeAddressField(input.city, 80),
+    state: normalizeState(input.state),
+  };
+  const fullAddress = buildBusinessAddress(addressFields) || normalizeOptional(input.address);
   const admin = createAdminClient();
 
   const { data: existingMembership, error: membershipError } = await getExistingMembership(admin, user.id);
@@ -75,7 +93,8 @@ export async function POST(request: Request) {
       slug,
       segment: normalizeOptional(input.segment),
       whatsapp: normalizeOptional(input.whatsapp),
-      address: normalizeOptional(input.address),
+      address: fullAddress,
+      ...addressFields,
       theme_key: input.themeKey,
       booking_confirmation_mode: input.bookingConfirmationMode,
     })

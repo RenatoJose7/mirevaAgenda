@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getCurrentBusiness, getCurrentUser } from "@/lib/auth/server";
+import { buildBusinessAddress, normalizeAddressField, normalizePostalCode, normalizeState } from "@/lib/business/address";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export const dynamic = "force-dynamic";
@@ -19,6 +20,13 @@ const schema = z.object({
   segment: z.string().trim().max(80).optional().nullable(),
   whatsapp: z.string().trim().max(40).optional().nullable(),
   address: z.string().trim().max(180).optional().nullable(),
+  postalCode: z.string().trim().max(9).optional().nullable(),
+  street: z.string().trim().max(120).optional().nullable(),
+  number: z.string().trim().max(20).optional().nullable(),
+  complement: z.string().trim().max(80).optional().nullable(),
+  neighborhood: z.string().trim().max(80).optional().nullable(),
+  city: z.string().trim().max(80).optional().nullable(),
+  state: z.string().trim().max(2).optional().nullable(),
   themeKey: z.enum(allowedThemes),
   bookingConfirmationMode: z.enum(allowedModes),
 });
@@ -63,6 +71,16 @@ export async function PATCH(request: Request) {
   const isBasicPlan = !subscription || subscription.plan_id === "basic";
   const input = parsed.data;
   const themeKey = isBasicPlan ? "mireva" : input.themeKey;
+  const addressFields = {
+    postal_code: normalizePostalCode(input.postalCode),
+    street: normalizeAddressField(input.street),
+    number: normalizeAddressField(input.number, 20),
+    complement: normalizeAddressField(input.complement, 80),
+    neighborhood: normalizeAddressField(input.neighborhood, 80),
+    city: normalizeAddressField(input.city, 80),
+    state: normalizeState(input.state),
+  };
+  const fullAddress = buildBusinessAddress(addressFields) || normalizeOptional(input.address);
 
   if (isBasicPlan && input.themeKey !== "mireva") {
     return NextResponse.json(
@@ -78,12 +96,13 @@ export async function PATCH(request: Request) {
       slug: input.slug,
       segment: normalizeOptional(input.segment),
       whatsapp: normalizeOptional(input.whatsapp),
-      address: normalizeOptional(input.address),
+      address: fullAddress,
+      ...addressFields,
       theme_key: themeKey,
       booking_confirmation_mode: input.bookingConfirmationMode,
     })
     .eq("id", business.id)
-    .select("name,address,logo_url,slug,theme_key,booking_confirmation_mode")
+    .select("name,address,postal_code,street,number,complement,neighborhood,city,state,logo_url,slug,theme_key,booking_confirmation_mode")
     .single();
 
   if (error || !data) {

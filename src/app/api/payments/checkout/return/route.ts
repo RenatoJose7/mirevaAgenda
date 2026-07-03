@@ -17,7 +17,7 @@ export async function GET(request: NextRequest) {
     await recordCheckoutReturn(paymentStatus, token).catch(() => undefined);
   }
 
-  const redirectUrl = new URL("/assinatura", url.origin);
+  const redirectUrl = new URL("/dashboard", url.origin);
 
   if (paymentStatus) {
     redirectUrl.searchParams.set("pagamento", paymentStatus);

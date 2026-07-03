@@ -1,5 +1,6 @@
 import { Bell, CalendarPlus, CalendarX, Clock, Scissors, UserCheck, Users } from "lucide-react";
 import { AdminShell } from "@/components/admin-shell";
+import { DashboardPaymentModal } from "@/components/dashboard-payment-modal";
 import { MetricCard } from "@/components/metric-card";
 import { SectionHeading } from "@/components/section-heading";
 import { StatusBadge } from "@/components/status-badge";
@@ -15,8 +16,14 @@ import {
 
 export const dynamic = "force-dynamic";
 
-export default async function DashboardPage() {
+type DashboardSearchParams = {
+  pagamento?: string | string[];
+};
+
+export default async function DashboardPage({ searchParams }: { searchParams?: Promise<DashboardSearchParams> }) {
   const business = await requireBusiness();
+  const params = await searchParams;
+  const paymentStatus = normalizePaymentStatus(Array.isArray(params?.pagamento) ? params?.pagamento[0] : params?.pagamento);
   const today = new Date().toISOString().slice(0, 10);
   const month = today.slice(0, 7);
   const [appointments, services, professionals, notifications] = await Promise.all([
@@ -48,6 +55,7 @@ export default async function DashboardPage() {
       themeKey={business.theme_key}
       unreadCount={notifications.filter((item) => !item.is_read).length}
     >
+      <DashboardPaymentModal paymentStatus={paymentStatus} businessName={business.name} />
       <div className="space-y-6">
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <MetricCard label="Atendimentos hoje" value={String(todayAppointments.length)} helper="Dados reais" icon={UserCheck} />
@@ -148,4 +156,12 @@ export default async function DashboardPage() {
       </div>
     </AdminShell>
   );
+}
+
+function normalizePaymentStatus(value: string | undefined) {
+  if (value === "sucesso" || value === "cancelado" || value === "expirado") {
+    return value;
+  }
+
+  return null;
 }

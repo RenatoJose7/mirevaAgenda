@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import {
   Building2,
   CheckCircle2,
@@ -36,8 +37,10 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { buildAppUrl } from "@/lib/app-url";
 import type { AppBusiness } from "@/lib/auth/server";
 import { slugify } from "@/lib/business/types";
+import { formatBrazilianPhoneInput, formatPostalCodeInput, onlyDigits } from "@/lib/formatters";
 import type { PlanId } from "@/lib/plans";
 import { themes } from "@/lib/themes";
 import { cn } from "@/lib/utils";
@@ -51,6 +54,13 @@ const schema = z.object({
   segment: z.string().optional(),
   whatsapp: z.string().optional(),
   address: z.string().optional(),
+  postalCode: z.string().optional(),
+  street: z.string().optional(),
+  number: z.string().optional(),
+  complement: z.string().optional(),
+  neighborhood: z.string().optional(),
+  city: z.string().optional(),
+  state: z.string().optional(),
 });
 
 type SettingsForm = z.infer<typeof schema>;
@@ -70,8 +80,11 @@ function SummaryItem({ icon: Icon, label, value }: { icon: LucideIcon; label: st
 }
 
 export function SettingsView({ business, currentPlanId }: { business: AppBusiness; currentPlanId: PlanId }) {
+  const router = useRouter();
   const [theme, setTheme] = useState(business.theme_key || "mireva");
   const [mode, setMode] = useState(business.booking_confirmation_mode);
+  const [savedTheme, setSavedTheme] = useState(business.theme_key || "mireva");
+  const [savedMode, setSavedMode] = useState(business.booking_confirmation_mode);
   const [businessName, setBusinessName] = useState(business.name);
   const [businessAddress, setBusinessAddress] = useState(business.address ?? "");
   const [logoUrl, setLogoUrl] = useState(business.logo_url ?? null);
@@ -81,6 +94,7 @@ export function SettingsView({ business, currentPlanId }: { business: AppBusines
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isUploadingLogo, setIsUploadingLogo] = useState(false);
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
+  const [pendingNavigationHref, setPendingNavigationHref] = useState<string | null>(null);
   const [deleteConfirmation, setDeleteConfirmation] = useState("");
   const [isDeletingAccount, setIsDeletingAccount] = useState(false);
   const canCustomizeTheme = currentPlanId !== "basic";
@@ -95,8 +109,65 @@ export function SettingsView({ business, currentPlanId }: { business: AppBusines
       segment: business.segment ?? "",
       whatsapp: business.whatsapp ?? "",
       address: business.address ?? "",
+      postalCode: business.postal_code ?? "",
+      street: business.street ?? "",
+      number: business.number ?? "",
+      complement: business.complement ?? "",
+      neighborhood: business.neighborhood ?? "",
+      city: business.city ?? "",
+      state: business.state ?? "",
     },
   });
+  const hasUnsavedChanges =
+    form.formState.isDirty ||
+    theme !== savedTheme ||
+    mode !== savedMode;
+
+  useEffect(() => {
+    function handleBeforeUnload(event: BeforeUnloadEvent) {
+      if (!hasUnsavedChanges) {
+        return;
+      }
+
+      event.preventDefault();
+      event.returnValue = "";
+    }
+
+    function handleDocumentClick(event: MouseEvent) {
+      if (!hasUnsavedChanges) {
+        return;
+      }
+
+      const target = event.target instanceof Element ? event.target.closest("a[href]") : null;
+
+      if (!(target instanceof HTMLAnchorElement)) {
+        return;
+      }
+
+      const href = target.getAttribute("href");
+
+      if (!href || href.startsWith("#") || href.startsWith("mailto:") || href.startsWith("tel:")) {
+        return;
+      }
+
+      const url = new URL(href, window.location.origin);
+
+      if (url.origin !== window.location.origin || url.pathname === window.location.pathname) {
+        return;
+      }
+
+      event.preventDefault();
+      setPendingNavigationHref(`${url.pathname}${url.search}${url.hash}`);
+    }
+
+    window.addEventListener("beforeunload", handleBeforeUnload);
+    document.addEventListener("click", handleDocumentClick, true);
+
+    return () => {
+      window.removeEventListener("beforeunload", handleBeforeUnload);
+      document.removeEventListener("click", handleDocumentClick, true);
+    };
+  }, [hasUnsavedChanges]);
 
   async function handleSave(values: SettingsForm) {
     setIsSubmitting(true);
@@ -111,7 +182,13 @@ export function SettingsView({ business, currentPlanId }: { business: AppBusines
           slug: values.slug.trim(),
           segment: values.segment?.trim() || null,
           whatsapp: values.whatsapp?.trim() || null,
-          address: values.address?.trim() || null,
+          postalCode: values.postalCode?.trim() || null,
+          street: values.street?.trim() || null,
+          number: values.number?.trim() || null,
+          complement: values.complement?.trim() || null,
+          neighborhood: values.neighborhood?.trim() || null,
+          city: values.city?.trim() || null,
+          state: values.state?.trim() || null,
           themeKey: canCustomizeTheme ? theme : "mireva",
           bookingConfirmationMode: mode,
         }),
@@ -120,6 +197,13 @@ export function SettingsView({ business, currentPlanId }: { business: AppBusines
         business?: {
           name: string;
           address: string | null;
+          postal_code: string | null;
+          street: string | null;
+          number: string | null;
+          complement: string | null;
+          neighborhood: string | null;
+          city: string | null;
+          state: string | null;
           logo_url: string | null;
           slug: string;
           theme_key: string;
@@ -139,6 +223,22 @@ export function SettingsView({ business, currentPlanId }: { business: AppBusines
       setPublicSlug(payload.business.slug);
       setTheme(payload.business.theme_key);
       setMode(payload.business.booking_confirmation_mode);
+      setSavedTheme(payload.business.theme_key);
+      setSavedMode(payload.business.booking_confirmation_mode);
+      form.reset({
+        name: payload.business.name,
+        slug: payload.business.slug,
+        segment: values.segment ?? "",
+        whatsapp: values.whatsapp ?? "",
+        address: payload.business.address ?? "",
+        postalCode: payload.business.postal_code ?? "",
+        street: payload.business.street ?? "",
+        number: payload.business.number ?? "",
+        complement: payload.business.complement ?? "",
+        neighborhood: payload.business.neighborhood ?? "",
+        city: payload.business.city ?? "",
+        state: payload.business.state ?? "",
+      });
       setMessage({ type: "success", text: "Configurações salvas com sucesso." });
     } catch {
       setMessage({ type: "error", text: "Supabase não configurado ou sessão expirada." });
@@ -249,7 +349,7 @@ export function SettingsView({ business, currentPlanId }: { business: AppBusines
               type="button"
               variant="outline"
               className="w-full gap-2 sm:w-auto"
-              onClick={() => navigator.clipboard.writeText(`${window.location.origin}${publicBookingPath}`)}
+              onClick={() => navigator.clipboard.writeText(buildAppUrl(publicBookingPath))}
             >
               <Copy className="size-4" />
               Copiar link
@@ -315,11 +415,65 @@ export function SettingsView({ business, currentPlanId }: { business: AppBusines
               </div>
               <div className="space-y-2">
                 <Label htmlFor="business-whatsapp">WhatsApp</Label>
-                <Input id="business-whatsapp" {...form.register("whatsapp")} />
+                <Input
+                  id="business-whatsapp"
+                  {...form.register("whatsapp", {
+                    onChange: (event) => form.setValue("whatsapp", formatBrazilianPhoneInput(event.target.value), { shouldDirty: true }),
+                  })}
+                  inputMode="tel"
+                  placeholder="(11) 99999-0000"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="business-postal-code">CEP</Label>
+                <Input
+                  id="business-postal-code"
+                  {...form.register("postalCode", {
+                    onChange: (event) =>
+                      form.setValue("postalCode", formatPostalCodeInput(event.target.value), {
+                        shouldDirty: true,
+                        shouldValidate: true,
+                      }),
+                  })}
+                  inputMode="numeric"
+                  placeholder="00000-000"
+                />
+                {form.watch("postalCode") && onlyDigits(form.watch("postalCode")).length !== 8 && (
+                  <p className="text-sm text-destructive">Informe um CEP válido.</p>
+                )}
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="business-street">Rua</Label>
+                <Input id="business-street" {...form.register("street")} />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="business-number">Número</Label>
+                <Input id="business-number" {...form.register("number")} />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="business-neighborhood">Bairro</Label>
+                <Input id="business-neighborhood" {...form.register("neighborhood")} />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="business-city">Cidade</Label>
+                <Input id="business-city" {...form.register("city")} />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="business-state">UF</Label>
+                <Input
+                  id="business-state"
+                  {...form.register("state", {
+                    onChange: (event) =>
+                      form.setValue("state", event.target.value.toUpperCase().replace(/[^A-Z]/g, "").slice(0, 2), {
+                        shouldDirty: true,
+                      }),
+                  })}
+                  maxLength={2}
+                />
               </div>
               <div className="space-y-2 sm:col-span-2">
-                <Label htmlFor="business-address">Endereço</Label>
-                <Input id="business-address" {...form.register("address")} />
+                <Label htmlFor="business-complement">Complemento</Label>
+                <Input id="business-complement" {...form.register("complement")} />
               </div>
             </form>
             <BusinessLogoField
@@ -337,7 +491,7 @@ export function SettingsView({ business, currentPlanId }: { business: AppBusines
                 className="mt-3 gap-2"
                 type="button"
                 variant="outline"
-                onClick={() => navigator.clipboard.writeText(`${window.location.origin}${publicBookingPath}`)}
+                onClick={() => navigator.clipboard.writeText(buildAppUrl(publicBookingPath))}
               >
                 Copiar link público
               </Button>
@@ -487,6 +641,43 @@ export function SettingsView({ business, currentPlanId }: { business: AppBusines
         </div>
       </div>
       </div>
+      <AlertDialog
+        open={Boolean(pendingNavigationHref)}
+        onOpenChange={(open) => {
+          if (!open) {
+            setPendingNavigationHref(null);
+          }
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogMedia>
+              <Clock3 />
+            </AlertDialogMedia>
+            <AlertDialogTitle>Sair sem salvar?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Existem alterações nas configurações que ainda não foram salvas. Se sair agora, elas serão perdidas.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Continuar editando</AlertDialogCancel>
+            <AlertDialogAction
+              type="button"
+              variant="destructive"
+              onClick={() => {
+                const href = pendingNavigationHref;
+                setPendingNavigationHref(null);
+
+                if (href) {
+                  router.push(href);
+                }
+              }}
+            >
+              Sair sem salvar
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       <AlertDialog
         open={isDeleteDialogOpen}
         onOpenChange={(open) => {

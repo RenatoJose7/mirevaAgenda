@@ -34,6 +34,7 @@ export default async function AgendaPage() {
       businessId={business.id}
       businessName={business.name}
       themeKey={business.theme_key}
+      bookingConfirmationMode={business.booking_confirmation_mode}
       initialProfessionals={professionals}
       initialServices={services}
       initialLinks={links}

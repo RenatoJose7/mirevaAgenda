@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { buildAppUrl } from "@/lib/app-url";
 import { translateAuthError } from "@/lib/auth/messages";
 import { sanitizeAuthRedirectPath } from "@/lib/auth/redirect";
 import { createClient } from "@/lib/supabase/client";
@@ -35,7 +36,7 @@ export function LoginForm() {
     defaultValues: { email: "", password: "" },
   });
   const envError = searchParams.get("erro") === "supabase-env";
-  const oauthError = searchParams.get("erro") === "oauth";
+  const oauthError = searchParams.get("erro");
   const sessionExpired = searchParams.get("erro") === "session-expired";
   const nextPath = sanitizeAuthRedirectPath(searchParams.get("next"));
 
@@ -74,11 +75,10 @@ export function LoginForm() {
 
     try {
       const supabase = createClient();
-      const origin = window.location.origin;
       const { error } = await supabase.auth.signInWithOAuth({
         provider: "google",
         options: {
-          redirectTo: `${origin}/auth/callback?next=${encodeURIComponent(nextPath)}`,
+          redirectTo: buildAppUrl(`/auth/callback?next=${encodeURIComponent(nextPath)}`),
         },
       });
 
@@ -106,7 +106,7 @@ export function LoginForm() {
           {envError && (
             <AuthNotice message="Supabase ainda não foi configurado. Preencha as variáveis em .env.local." />
           )}
-          {oauthError && <AuthNotice message="Não foi possível concluir o login com Google. Verifique o provider." />}
+          {oauthError?.startsWith("oauth") && <AuthNotice message={getOauthNotice(oauthError)} />}
           {sessionExpired && <AuthNotice message="Sua sessão expirou. Entre novamente para continuar." />}
           {message && <AuthNotice message={message} />}
         </div>
@@ -155,4 +155,24 @@ export function LoginForm() {
       </CardContent>
     </Card>
   );
+}
+
+function getOauthNotice(error: string) {
+  if (error === "oauth-redirect") {
+    return "A URL de retorno do Google nao esta autorizada no Supabase.";
+  }
+
+  if (error === "oauth-provider") {
+    return "O provider Google nao esta ativo ou esta incompleto no Supabase.";
+  }
+
+  if (error === "oauth-codigo") {
+    return "O Google voltou sem codigo de autenticacao. Tente novamente.";
+  }
+
+  if (error === "oauth-sessao") {
+    return "Nao foi possivel criar a sessao depois do login com Google.";
+  }
+
+  return "Nao foi possivel concluir o login com Google. Verifique o provider e a URL de callback.";
 }

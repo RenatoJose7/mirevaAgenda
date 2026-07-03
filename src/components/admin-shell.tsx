@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useState } from "react";
 import {
   Bell,
   CalendarDays,
@@ -15,6 +16,17 @@ import {
 } from "lucide-react";
 import { AppVersion } from "@/components/app-version";
 import { BrandMark } from "@/components/brand-mark";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogMedia,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
@@ -62,6 +74,65 @@ function NavList({ items = navItems }: { items?: typeof navItems }) {
   );
 }
 
+function LogoutButton({
+  compact = false,
+  className,
+}: {
+  compact?: boolean;
+  className?: string;
+}) {
+  const [open, setOpen] = useState(false);
+
+  function submitLogout() {
+    const form = document.createElement("form");
+    form.method = "post";
+    form.action = "/auth/logout";
+    document.body.appendChild(form);
+    form.submit();
+  }
+
+  return (
+    <>
+      {compact ? (
+        <Button type="button" variant="outline" size="icon" aria-label="Sair" onClick={() => setOpen(true)}>
+          <LogOut className="size-4" />
+        </Button>
+      ) : (
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          className={cn(
+            "flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm font-medium text-muted-foreground transition hover:bg-secondary hover:text-foreground",
+            className,
+          )}
+        >
+          <LogOut className="size-4" />
+          Sair
+        </button>
+      )}
+      <AlertDialog open={open} onOpenChange={setOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogMedia>
+              <LogOut />
+            </AlertDialogMedia>
+            <AlertDialogTitle>Deseja sair da conta?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Voce sera desconectado deste navegador e precisara entrar novamente para acessar o painel.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction type="button" variant="destructive" onClick={submitLogout}>
+              Sair da conta
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
+  );
+}
+
 function AccountNav() {
   const pathname = usePathname();
 
@@ -87,15 +158,7 @@ function AccountNav() {
           </Link>
         );
       })}
-      <form action="/auth/logout" method="post">
-        <button
-          type="submit"
-          className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm font-medium text-muted-foreground transition hover:bg-secondary hover:text-foreground"
-        >
-          <LogOut className="size-4" />
-          Sair
-        </button>
-      </form>
+      <LogoutButton />
     </div>
   );
 }
@@ -176,11 +239,7 @@ export function AdminShell({
                   </span>
                 </Button>
               </Link>
-              <form action="/auth/logout" method="post">
-                <Button type="submit" variant="outline" size="icon" aria-label="Sair">
-                  <LogOut className="size-4" />
-                </Button>
-              </form>
+              <LogoutButton compact />
             </div>
           </div>
         </header>

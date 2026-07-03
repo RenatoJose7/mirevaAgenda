@@ -100,7 +100,13 @@ export async function POST(request: Request) {
   const plan = getSubscriptionPlan(parsed.data.planId);
   const priceCents = billingCycle === "annual" ? plan.annualPriceCents : plan.priceCents;
   const nextDueDate = getNextDueDate(typedCurrentSubscription, billingCycle);
-  const billingAddress = getAsaasBillingAddress(business.address);
+  const billingAddress = getAsaasBillingAddress({
+    address: business.address,
+    street: business.street,
+    number: business.number,
+    neighborhood: business.neighborhood,
+    postalCode: business.postal_code,
+  });
 
   if (!billingAddress.postalCode) {
     return NextResponse.json(
@@ -366,9 +372,26 @@ function getAsaasCustomerName(value: string | null | undefined) {
   return name.includes(" ") ? name : `${name} Mireva`;
 }
 
-function getAsaasBillingAddress(value: string | null | undefined): AsaasBillingAddress {
+function getAsaasBillingAddress(input: {
+  address: string | null | undefined;
+  street: string | null | undefined;
+  number: string | null | undefined;
+  neighborhood: string | null | undefined;
+  postalCode: string | null | undefined;
+}): AsaasBillingAddress {
   const fallbackAddress = "Endereco nao informado";
-  const normalized = sanitizeAsaasText(value, fallbackAddress, 180);
+  const normalized = sanitizeAsaasText(input.address, fallbackAddress, 180);
+  const structuredPostalCode = onlyDigits(input.postalCode);
+
+  if (input.street || input.number || input.neighborhood || structuredPostalCode) {
+    return {
+      address: sanitizeAsaasText(input.street, fallbackAddress, 120),
+      addressNumber: sanitizeAsaasText(input.number, "S/N", 20),
+      province: sanitizeAsaasText(input.neighborhood, "Centro", 60),
+      postalCode: structuredPostalCode,
+    };
+  }
+
   const postalCode = onlyDigits(normalized.match(/\b\d{5}[-\s]?\d{3}\b/)?.[0]);
   const withoutPostalCode = postalCode
     ? normalized.replace(/\b\d{5}[-\s]?\d{3}\b/, " ").replace(/\s+/g, " ").trim()
