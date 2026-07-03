@@ -118,7 +118,7 @@ function LogoutButton({
             </AlertDialogMedia>
             <AlertDialogTitle>Deseja sair da conta?</AlertDialogTitle>
             <AlertDialogDescription>
-              Voce sera desconectado deste navegador e precisara entrar novamente para acessar o painel.
+              Você será desconectado deste navegador e precisará entrar novamente para acessar o painel.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

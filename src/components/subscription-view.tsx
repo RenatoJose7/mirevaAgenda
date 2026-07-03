@@ -95,19 +95,19 @@ export function SubscriptionView({
       } | null;
 
       if (!response.ok || !payload?.subscription) {
-        throw new Error(payload?.error ?? "Nao foi possivel registrar a solicitacao.");
+        throw new Error(payload?.error ?? "Não foi possível registrar a solicitação.");
       }
 
       setSubscription(payload.subscription);
       setCurrentPlanId(payload.subscription.plan_id);
       setMessage({
         type: "success",
-        text: "Solicitacao registrada. A alteracao sera revisada para o fim do ciclo atual.",
+        text: "Solicitação registrada. A alteração será revisada para o fim do ciclo atual.",
       });
     } catch (error) {
       setMessage({
         type: "error",
-        text: error instanceof Error ? error.message : "Nao foi possivel registrar a solicitacao.",
+        text: error instanceof Error ? error.message : "Não foi possível registrar a solicitação.",
       });
     } finally {
       setBusyPlanId(null);
@@ -170,7 +170,7 @@ export function SubscriptionView({
                 <SectionHeading
                   title="Plano atual"
                   icon={CreditCard}
-                  description="Resumo da assinatura e da proxima cobranca."
+                  description="Resumo da assinatura e da próxima cobrança."
                 />
                 <span
                   className={cn(

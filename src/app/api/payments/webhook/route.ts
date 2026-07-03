@@ -41,7 +41,7 @@ export async function POST(request: Request) {
       {
         ok: true,
         status: "disabled",
-        message: "Webhook recebido, mas a integracao de pagamento esta desativada.",
+        message: "Webhook recebido, mas a integração de pagamento está desativada.",
       },
       { status: 202 },
     );
@@ -87,7 +87,7 @@ export async function POST(request: Request) {
 
   try {
     if (!subscription) {
-      await markWebhookEvent(admin, webhookEventId, "ignored", "Assinatura local nao encontrada para o evento.");
+      await markWebhookEvent(admin, webhookEventId, "ignored", "Assinatura local não encontrada para o evento.");
       return NextResponse.json({ ok: true, status: "ignored", reason: "subscription_not_found" });
     }
 
@@ -132,7 +132,7 @@ function getWebhookStatusMessage(enabled: boolean) {
   }
 
   if (!normalizeSecret(process.env.ASAAS_WEBHOOK_TOKEN)) {
-    return "Webhook ativado, mas ASAAS_WEBHOOK_TOKEN nao esta configurado.";
+    return "Webhook ativado, mas ASAAS_WEBHOOK_TOKEN não está configurado.";
   }
 
   return "Webhook de pagamento ativo e pronto para processar eventos do Asaas.";
@@ -191,7 +191,7 @@ async function createWebhookEvent(
     .single();
 
   if (error || !data?.id) {
-    throw new Error(error?.message ?? "Nao foi possivel registrar o webhook.");
+    throw new Error(error?.message ?? "Não foi possível registrar o webhook.");
   }
 
   return data.id as string;

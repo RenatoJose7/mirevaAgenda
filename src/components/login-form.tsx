@@ -159,20 +159,20 @@ export function LoginForm() {
 
 function getOauthNotice(error: string) {
   if (error === "oauth-redirect") {
-    return "A URL de retorno do Google nao esta autorizada no Supabase.";
+    return "A URL de retorno do Google não está autorizada no Supabase.";
   }
 
   if (error === "oauth-provider") {
-    return "O provider Google nao esta ativo ou esta incompleto no Supabase.";
+    return "O provider Google não está ativo ou está incompleto no Supabase.";
   }
 
   if (error === "oauth-codigo") {
-    return "O Google voltou sem codigo de autenticacao. Tente novamente.";
+    return "O Google voltou sem código de autenticação. Tente novamente.";
   }
 
   if (error === "oauth-sessao") {
-    return "Nao foi possivel criar a sessao depois do login com Google.";
+    return "Não foi possível criar a sessão depois do login com Google.";
   }
 
-  return "Nao foi possivel concluir o login com Google. Verifique o provider e a URL de callback.";
+  return "Não foi possível concluir o login com Google. Verifique o provider e a URL de callback.";
 }

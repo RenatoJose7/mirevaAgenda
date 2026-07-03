@@ -69,7 +69,7 @@ export async function POST(request: Request) {
   }
 
   if (existingMembership?.business_id) {
-    return NextResponse.json({ error: "Este usuario ja possui um estabelecimento configurado." }, { status: 409 });
+    return NextResponse.json({ error: "Este usuário já possui um estabelecimento configurado." }, { status: 409 });
   }
 
   const slug = await getAvailableSlug(admin, input.name);
@@ -83,7 +83,7 @@ export async function POST(request: Request) {
   );
 
   if (profileError) {
-    return NextResponse.json({ error: "Não foi possível preparar o perfil do usuario." }, { status: 500 });
+    return NextResponse.json({ error: "Não foi possível preparar o perfil do usuário." }, { status: 500 });
   }
 
   const { data: business, error: businessError } = await admin
@@ -113,7 +113,7 @@ export async function POST(request: Request) {
 
   if (memberError) {
     await admin.from("businesses").delete().eq("id", business.id);
-    return NextResponse.json({ error: "Não foi possível vincular o usuario ao estabelecimento." }, { status: 500 });
+    return NextResponse.json({ error: "Não foi possível vincular o usuário ao estabelecimento." }, { status: 500 });
   }
 
   const { data: subscription, error: subscriptionError } = await admin

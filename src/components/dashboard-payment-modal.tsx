@@ -62,7 +62,7 @@ function getContent(status: PaymentStatus, businessName: string) {
   if (status === "cancelado") {
     return {
       title: "Pagamento cancelado",
-      description: "O checkout foi cancelado. Voce pode continuar usando o painel e tentar novamente pela tela de Assinatura.",
+      description: "O checkout foi cancelado. Você pode continuar usando o painel e tentar novamente pela tela de Assinatura.",
       icon: <XCircle className="size-5" />,
       iconClass: "bg-rose-50 text-rose-700",
     };

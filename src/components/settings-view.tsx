@@ -342,7 +342,7 @@ export function SettingsView({ business, currentPlanId }: { business: AppBusines
               <div className="min-w-0">
                 <p className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">Estabelecimento</p>
                 <h2 className="truncate text-2xl font-semibold text-slate-950">{businessName}</h2>
-                <p className="mt-1 truncate text-sm text-muted-foreground">{businessAddress || "Endereco nao informado"}</p>
+                <p className="mt-1 truncate text-sm text-muted-foreground">{businessAddress || "Endereço não informado"}</p>
               </div>
             </div>
             <Button
@@ -356,12 +356,12 @@ export function SettingsView({ business, currentPlanId }: { business: AppBusines
             </Button>
           </div>
           <div className="grid gap-0 divide-y text-sm sm:grid-cols-3 sm:divide-x sm:divide-y-0">
-            <SummaryItem icon={Link2} label="Link publico" value={publicBookingPath} />
+            <SummaryItem icon={Link2} label="Link público" value={publicBookingPath} />
             <SummaryItem icon={Palette} label="Tema" value={selected.name} />
             <SummaryItem
               icon={mode === "automatic" ? CheckCircle2 : Clock3}
-              label="Confirmacao"
-              value={mode === "automatic" ? "Automatica" : "Manual"}
+              label="Confirmação"
+              value={mode === "automatic" ? "Automática" : "Manual"}
             />
           </div>
         </section>
@@ -372,7 +372,7 @@ export function SettingsView({ business, currentPlanId }: { business: AppBusines
             <div className="border-b border-slate-100 pb-5">
               <SectionHeading
                 title="Dados do estabelecimento"
-                description="Nome, contato, endereco e link publico usados no agendamento."
+                description="Nome, contato, endereço e link público usados no agendamento."
                 icon={Building2}
               />
             </div>

@@ -42,7 +42,7 @@ export async function POST(request: Request) {
   }
 
   if (role !== "owner") {
-    return NextResponse.json({ error: "Apenas o responsavel pelo estabelecimento pode alterar a foto." }, { status: 403 });
+    return NextResponse.json({ error: "Apenas o responsável pelo estabelecimento pode alterar a foto." }, { status: 403 });
   }
 
   const extension = allowedMimeTypes[file.type];
@@ -93,7 +93,7 @@ export async function DELETE() {
   }
 
   if (role !== "owner") {
-    return NextResponse.json({ error: "Apenas o responsavel pelo estabelecimento pode remover a foto." }, { status: 403 });
+    return NextResponse.json({ error: "Apenas o responsável pelo estabelecimento pode remover a foto." }, { status: 403 });
   }
 
   const { error } = await supabase

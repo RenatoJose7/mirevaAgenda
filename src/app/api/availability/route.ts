@@ -28,7 +28,7 @@ export async function POST(request: Request) {
   const parsed = schema.safeParse(body);
 
   if (!parsed.success) {
-    return NextResponse.json({ error: "Parametros inválidos." }, { status: 400 });
+    return NextResponse.json({ error: "Parâmetros inválidos." }, { status: 400 });
   }
 
   const result = await getAvailabilityForBusiness({

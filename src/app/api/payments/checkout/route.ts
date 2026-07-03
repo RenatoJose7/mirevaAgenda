@@ -82,7 +82,7 @@ export async function POST(request: Request) {
     return NextResponse.json(
       {
         error:
-          "Sua assinatura ja esta ativa. Solicite a alteracao do plano para evitar criar uma segunda cobranca recorrente.",
+          "Sua assinatura já está ativa. Solicite a alteração do plano para evitar criar uma segunda cobrança recorrente.",
       },
       { status: 409 },
     );
@@ -379,7 +379,7 @@ function getAsaasBillingAddress(input: {
   neighborhood: string | null | undefined;
   postalCode: string | null | undefined;
 }): AsaasBillingAddress {
-  const fallbackAddress = "Endereco nao informado";
+  const fallbackAddress = "Endereço não informado";
   const normalized = sanitizeAsaasText(input.address, fallbackAddress, 180);
   const structuredPostalCode = onlyDigits(input.postalCode);
 

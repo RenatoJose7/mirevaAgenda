@@ -109,7 +109,7 @@ export async function PATCH(request: Request) {
       .single();
 
     if (error || !subscription) {
-      return NextResponse.json({ error: "Nao foi possivel registrar a solicitacao agora." }, { status: 500 });
+      return NextResponse.json({ error: "Não foi possível registrar a solicitação agora." }, { status: 500 });
     }
 
     return NextResponse.json({ subscription, changeRequest: pendingPlanChange });

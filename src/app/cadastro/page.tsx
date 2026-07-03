@@ -21,7 +21,7 @@ import { createClient } from "@/lib/supabase/client";
 
 const schema = z
   .object({
-    name: z.string().min(3, "Informe o nome do responsavel."),
+    name: z.string().min(3, "Informe o nome do responsável."),
     email: z.string().email("Informe um e-mail válido."),
     password: z.string().min(6, "Use pelo menos 6 caracteres."),
     confirmPassword: z.string(),
@@ -208,7 +208,7 @@ export default function CadastroPage() {
           <BrandMark />
           <div>
             <CardTitle className="text-2xl">Criar conta</CardTitle>
-            <p className="mt-2 text-sm text-muted-foreground">Cadastre o responsavel e configure seu estabelecimento.</p>
+            <p className="mt-2 text-sm text-muted-foreground">Cadastre o responsável e configure seu estabelecimento.</p>
           </div>
         </CardHeader>
         <CardContent>
@@ -274,7 +274,7 @@ export default function CadastroPage() {
             <>
               <form className="grid gap-4 sm:grid-cols-2" onSubmit={form.handleSubmit(handleSignup)}>
                 <div className="space-y-2 sm:col-span-2">
-                  <Label htmlFor="name">Nome do responsavel</Label>
+                  <Label htmlFor="name">Nome do responsável</Label>
                   <Input id="name" {...form.register("name")} />
                   {form.formState.errors.name && <p className="text-sm text-destructive">{form.formState.errors.name.message}</p>}
                 </div>

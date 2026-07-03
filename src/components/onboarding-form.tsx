@@ -28,17 +28,17 @@ const schema = z.object({
   segment: z.string().optional(),
   cpfCnpj: z
     .string()
-    .min(1, "Informe CPF ou CNPJ para a cobranca.")
+    .min(1, "Informe CPF ou CNPJ para a cobrança.")
     .refine((value) => {
       const digits = onlyDigits(value);
       return digits.length === 11 || digits.length === 14;
-    }, "Informe um CPF ou CNPJ valido."),
+    }, "Informe um CPF ou CNPJ válido."),
   whatsapp: z.string().optional(),
   address: z.string().optional(),
   postalCode: z
     .string()
     .min(9, "Informe o CEP.")
-    .refine((value) => onlyDigits(value).length === 8, "Informe um CEP valido."),
+    .refine((value) => onlyDigits(value).length === 8, "Informe um CEP válido."),
   street: z.string().min(2, "Informe a rua."),
   number: z.string().min(1, "Informe o numero."),
   complement: z.string().optional(),
