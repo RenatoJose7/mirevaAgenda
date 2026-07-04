@@ -40,8 +40,6 @@ type PublicData = {
   settings: BookingSettingsRecord[];
 };
 
-const weekdays = ["Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"];
-
 function today() {
   return new Date().toISOString().slice(0, 10);
 }
@@ -65,14 +63,6 @@ function getNextDateForWeekday(weekday: number, fromDate = today()) {
   const diff = (weekday - date.getDay() + 7) % 7;
   date.setDate(date.getDate() + diff);
   return toDateInput(date);
-}
-
-function formatDateLabel(value: string) {
-  return new Intl.DateTimeFormat("pt-BR", {
-    weekday: "long",
-    day: "2-digit",
-    month: "2-digit",
-  }).format(parseDateInput(value));
 }
 
 export function PublicBookingClient({ slug }: { slug: string }) {
@@ -142,8 +132,6 @@ export function PublicBookingClient({ slug }: { slug: string }) {
     () => (preferredWeekday === null ? null : getNextDateForWeekday(preferredWeekday)),
     [preferredWeekday],
   );
-  const preferredDayName = preferredWeekday === null ? "" : weekdays[preferredWeekday];
-
   useEffect(() => {
     setShowAllDates(false);
   }, [effectiveProfessionalId, serviceId]);
@@ -342,12 +330,6 @@ export function PublicBookingClient({ slug }: { slug: string }) {
                   </h2>
                   {preferredDate ? (
                     <div className="mt-4 space-y-3">
-                      <div className="rounded-lg border border-primary/20 bg-secondary p-3 text-sm">
-                        <p className="font-medium text-slate-950">Horários recomendados para {preferredDayName}.</p>
-                        <p className="mt-1 text-muted-foreground">
-                          Estamos mostrando primeiro {formatDateLabel(preferredDate)} para ajudar o estabelecimento a preencher esse dia.
-                        </p>
-                      </div>
                       {showAllDates ? (
                         <>
                           <Input type="date" value={date} min={today()} onChange={(event) => setDate(event.target.value)} />
