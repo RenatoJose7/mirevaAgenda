@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { CalendarCheck, CalendarX, Clock, Save, Search, Settings2, TimerReset } from "lucide-react";
+import { CalendarCheck, CalendarX, Clock, Phone, Save, Search, Settings2, TimerReset } from "lucide-react";
 import { AuthNotice } from "@/components/auth-notice";
 import { AdminShell } from "@/components/admin-shell";
 import { StatusBadge } from "@/components/status-badge";
@@ -88,6 +88,21 @@ function toTime(totalMinutes: number) {
 
 function trimTime(value: string | null | undefined) {
   return value ? value.slice(0, 5) : "";
+}
+
+function formatCustomerPhone(value: string) {
+  return formatWhatsappInput(value) || value;
+}
+
+function getWhatsappHref(value: string) {
+  const digits = value.replace(/\D/g, "");
+
+  if (!digits) {
+    return null;
+  }
+
+  const normalized = digits.startsWith("55") ? digits : `55${digits}`;
+  return `https://wa.me/${normalized}`;
 }
 
 function getAppointmentTone(status: AppointmentRecord["status"]) {
@@ -823,6 +838,8 @@ export function AgendaView({
                       <div className="space-y-2">
                         {agendaRows.map(([time, appointment]) => {
                           const service = appointment ? initialServices.find((item) => item.id === appointment.service_id) : null;
+                          const customerPhone = appointment ? formatCustomerPhone(appointment.customer_whatsapp) : "";
+                          const whatsappHref = appointment ? getWhatsappHref(appointment.customer_whatsapp) : null;
                           return (
                             <div key={`${time}-${appointment?.id ?? "free"}`} className="grid gap-3 rounded-lg border bg-white p-3 sm:grid-cols-[5rem_1fr] sm:items-center">
                               <span className="text-sm font-semibold text-primary">{time}</span>
@@ -833,13 +850,25 @@ export function AgendaView({
                                     getAppointmentTone(appointment.status),
                                   )}
                                 >
-                                  <div>
+                                  <div className="min-w-0 space-y-1">
                                     <p className="font-medium">{service?.name ?? "Serviço"}</p>
                                     <p className="text-sm opacity-75">
                                       {appointment.customer_name} até {trimTime(appointment.end_time)}
                                     </p>
                                   </div>
                                   <div className="flex flex-wrap gap-2">
+                                    {whatsappHref ? (
+                                      <Button variant="outline" asChild>
+                                        <a href={whatsappHref} target="_blank" rel="noreferrer">
+                                          <Phone className="size-4" />
+                                          {customerPhone}
+                                        </a>
+                                      </Button>
+                                    ) : (
+                                      <span className="rounded-md border bg-white/60 px-3 py-2 text-sm font-medium">
+                                        {customerPhone}
+                                      </span>
+                                    )}
                                     <StatusBadge status={appointment.status} />
                                     {(["confirmed", "completed", "no_show", "cancelled"] as const)
                                       .filter((status) => status !== "confirmed" || (bookingConfirmationMode === "manual" && appointment.status === "pending"))
@@ -898,6 +927,8 @@ export function AgendaView({
                               )}
                               {selectedDayAppointments.map((appointment) => {
                                 const service = initialServices.find((item) => item.id === appointment.service_id);
+                                const customerPhone = formatCustomerPhone(appointment.customer_whatsapp);
+                                const whatsappHref = getWhatsappHref(appointment.customer_whatsapp);
                                 const start = toMinutes(appointment.start_time);
                                 const end = toMinutes(appointment.end_time);
                                 const top = ((start - agendaGrid.start) / 60) * agendaGridHourHeight;
@@ -916,12 +947,27 @@ export function AgendaView({
                                       <div className="min-w-0">
                                         <p className="truncate text-sm font-semibold">{service?.name ?? "Serviço"}</p>
                                         <p className="truncate text-xs opacity-75">{appointment.customer_name}</p>
+                                        {height >= 76 && (
+                                          whatsappHref ? (
+                                            <a
+                                              href={whatsappHref}
+                                              target="_blank"
+                                              rel="noreferrer"
+                                              className="mt-0.5 flex items-center gap-1 truncate text-xs font-medium opacity-85 underline-offset-4 hover:underline"
+                                            >
+                                              <Phone className="size-3" />
+                                              {customerPhone}
+                                            </a>
+                                          ) : (
+                                            <p className="truncate text-xs opacity-75">{customerPhone}</p>
+                                          )
+                                        )}
                                       </div>
                                       <span className="shrink-0 text-xs font-semibold">
                                         {trimTime(appointment.start_time)}
                                       </span>
                                     </div>
-                                    {height >= 68 && (
+                                    {height >= 104 && (
                                       <p className="mt-1 text-xs opacity-75">
                                         Ate {trimTime(appointment.end_time)}
                                       </p>
