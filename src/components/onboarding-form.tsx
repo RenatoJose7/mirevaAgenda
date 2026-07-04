@@ -13,6 +13,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import {
+  getPlanAnnualChargeLabel,
+  getPlanAnnualSavingsLabel,
   getPlanCycleHelper,
   getPlanPriceLabel,
   subscriptionPlans,
@@ -441,9 +443,16 @@ export function OnboardingForm() {
                               </span>
                             ))}
                           </span>
-                          <span className="mt-auto pt-6 text-xs text-muted-foreground">
-                            {getPlanCycleHelper(plan, billingCycle)}
-                          </span>
+                          {billingCycle === "annual" ? (
+                            <span className="mt-auto pt-6 text-xs text-muted-foreground">
+                              <span className="font-semibold text-primary">{getPlanAnnualSavingsLabel(plan)}</span>
+                              <span>. {getPlanAnnualChargeLabel(plan)}</span>
+                            </span>
+                          ) : (
+                            <span className="mt-auto pt-6 text-xs text-muted-foreground">
+                              {getPlanCycleHelper(plan, billingCycle)}
+                            </span>
+                          )}
                         </button>
                       );
                     })}

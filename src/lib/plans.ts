@@ -81,10 +81,18 @@ export function getPlanPriceLabel(plan: SubscriptionPlan, billingCycle: BillingC
 
 export function getPlanCycleHelper(plan: SubscriptionPlan, billingCycle: BillingCycle) {
   if (billingCycle === "annual") {
-    return `Economize ${getAnnualSavingsPercent(plan)}% no anual. Cobrança de ${plan.annualPriceLabel}.`;
+    return `${getPlanAnnualSavingsLabel(plan)}. ${getPlanAnnualChargeLabel(plan)}`;
   }
 
   return "Cobrança mensal, sem fidelidade.";
+}
+
+export function getPlanAnnualSavingsLabel(plan: SubscriptionPlan) {
+  return `Economize ${getAnnualSavingsPercent(plan)}% no anual`;
+}
+
+export function getPlanAnnualChargeLabel(plan: SubscriptionPlan) {
+  return `Cobrança de ${plan.annualPriceLabel}.`;
 }
 
 function getAnnualSavingsPercent(plan: SubscriptionPlan) {

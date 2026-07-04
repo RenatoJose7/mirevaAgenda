@@ -22,6 +22,8 @@ import { Card, CardContent } from "@/components/ui/card";
 import type { AppBusiness } from "@/lib/auth/server";
 import type { BusinessSubscriptionRecord, PlanUsage } from "@/lib/business/types";
 import {
+  getPlanAnnualChargeLabel,
+  getPlanAnnualSavingsLabel,
   getPlanCycleHelper,
   getPlanPriceLabel,
   getSubscriptionPlan,
@@ -338,9 +340,16 @@ export function SubscriptionView({
                     <p className="mt-5 text-3xl font-semibold text-slate-950">
                       {getPlanPriceLabel(plan, selectedBillingCycle)}
                     </p>
-                    <p className="mt-2 text-xs text-muted-foreground">
-                      {getPlanCycleHelper(plan, selectedBillingCycle)}
-                    </p>
+                    {selectedBillingCycle === "annual" ? (
+                      <p className="mt-2 text-xs text-muted-foreground">
+                        <span className="font-semibold text-primary">{getPlanAnnualSavingsLabel(plan)}</span>
+                        <span>. {getPlanAnnualChargeLabel(plan)}</span>
+                      </p>
+                    ) : (
+                      <p className="mt-2 text-xs text-muted-foreground">
+                        {getPlanCycleHelper(plan, selectedBillingCycle)}
+                      </p>
+                    )}
 
                     <div className="mt-5 grid gap-3 text-sm text-slate-700">
                       {plan.features.map((feature) => (
