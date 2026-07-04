@@ -65,6 +65,8 @@ function getNextDateForWeekday(weekday: number, fromDate = today()) {
   return toDateInput(date);
 }
 
+const weekdayNames = ["domingo", "segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", "sexta-feira", "sábado"];
+
 export function PublicBookingClient({ slug }: { slug: string }) {
   const router = useRouter();
   const [data, setData] = useState<PublicData | null>(null);
@@ -132,6 +134,7 @@ export function PublicBookingClient({ slug }: { slug: string }) {
     () => (preferredWeekday === null ? null : getNextDateForWeekday(preferredWeekday)),
     [preferredWeekday],
   );
+  const preferredDayName = preferredWeekday === null ? "" : weekdayNames[preferredWeekday];
   useEffect(() => {
     setShowAllDates(false);
   }, [effectiveProfessionalId, serviceId]);
@@ -343,12 +346,12 @@ export function PublicBookingClient({ slug }: { slug: string }) {
                               setTime("");
                             }}
                           >
-                            Voltar ao dia preferido
+                            Voltar para {preferredDayName}
                           </Button>
                         </>
                       ) : (
                         <Button type="button" variant="outline" className="w-full" onClick={() => setShowAllDates(true)}>
-                          Ver outras datas
+                          Ver outras datas além de {preferredDayName}
                         </Button>
                       )}
                     </div>
