@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { CalendarDays } from "lucide-react";
 import { AuthNotice } from "@/components/auth-notice";
 import { Button } from "@/components/ui/button";
@@ -14,12 +15,14 @@ function today() {
 }
 
 export function PublicRescheduleClient({ slug, token }: { slug: string; token: string }) {
+  const router = useRouter();
   const [appointment, setAppointment] = useState<{ service_id: string; professional_id: string; appointment_date: string; start_time: string } | null>(null);
   const [date, setDate] = useState(today());
   const [time, setTime] = useState("");
   const [slots, setSlots] = useState<AvailabilitySlot[]>([]);
   const [emptySlotsReason, setEmptySlotsReason] = useState("");
   const [message, setMessage] = useState<{ type: "error" | "success"; text: string } | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   useEffect(() => {
     fetch(`/api/public/${slug}/reschedule/${token}`)
@@ -53,6 +56,9 @@ export function PublicRescheduleClient({ slug, token }: { slug: string; token: s
   }, [appointment, date, slug]);
 
   async function reschedule() {
+    setIsSubmitting(true);
+    setMessage(null);
+
     const response = await fetch(`/api/public/${slug}/reschedule/${token}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -62,10 +68,21 @@ export function PublicRescheduleClient({ slug, token }: { slug: string; token: s
 
     if (!response.ok) {
       setMessage({ type: "error", text: payload.error ?? "Não foi possível remarcar." });
+      setIsSubmitting(false);
       return;
     }
 
-    setMessage({ type: "success", text: "Reserva remarcada com sucesso." });
+    const updated = payload.appointment;
+    const params = new URLSearchParams({
+      remarcado: "1",
+      status: updated.status,
+      data: updated.appointment_date,
+      horario: String(updated.start_time).slice(0, 5),
+      cancelar: updated.cancel_token,
+      remarcar: updated.reschedule_token,
+    });
+
+    router.push(`/agendar/${slug}/confirmacao?${params.toString()}`);
   }
 
   return (
@@ -96,8 +113,8 @@ export function PublicRescheduleClient({ slug, token }: { slug: string; token: s
               ))
             )}
           </div>
-          <Button className="w-full" onClick={reschedule} disabled={!time}>
-            Confirmar remarcação
+          <Button className="w-full" onClick={reschedule} disabled={!time || isSubmitting}>
+            {isSubmitting ? "Remarcando..." : "Confirmar remarcação"}
           </Button>
           <Button asChild variant="secondary" className="w-full">
             <Link href={`/agendar/${slug}`}>Voltar</Link>
