@@ -10,6 +10,12 @@ import type {
   ProfessionalServiceRecord,
   ServiceRecord,
 } from "@/lib/business/types";
+import {
+  notifyAppointmentCancelledByCustomer,
+  notifyAppointmentCreatedForBusiness,
+  notifyAppointmentRescheduledByCustomer,
+  notifyAppointmentStatusChangedForCustomer,
+} from "@/lib/email/appointments";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
@@ -230,6 +236,8 @@ export async function createPublicAppointment(input: {
     supabase,
   });
 
+  await notifyAppointmentCreatedForBusiness(appointment as AppointmentRecord);
+
   return {
     ok: true as const,
     appointment: appointment as AppointmentRecord,
@@ -286,6 +294,8 @@ export async function cancelAppointmentByToken({
     supabase,
   });
 
+  await notifyAppointmentCancelledByCustomer(updated as AppointmentRecord);
+
   return { ok: true as const, appointment: updated as AppointmentRecord };
 }
 
@@ -308,6 +318,11 @@ export async function rescheduleAppointmentByToken(input: {
   }
 
   const typedAppointment = appointment as AppointmentRecord;
+  const previousAppointment = {
+    appointment_date: typedAppointment.appointment_date,
+    start_time: typedAppointment.start_time,
+    end_time: typedAppointment.end_time,
+  };
   const canChange = await canChangeAppointment(typedAppointment, "reschedule");
 
   if (!canChange.ok) {
@@ -361,6 +376,8 @@ export async function rescheduleAppointmentByToken(input: {
     message: `${updated.customer_name} remarcou para ${formatAppointmentDate(updated.appointment_date, updated.start_time, updated.end_time)}.`,
     supabase,
   });
+
+  await notifyAppointmentRescheduledByCustomer(updated as AppointmentRecord, previousAppointment);
 
   return { ok: true as const, appointment: updated as AppointmentRecord };
 }
@@ -493,6 +510,8 @@ export async function updateAppointmentStatus({
     title: "Status de agendamento atualizado",
     message: getStatusUpdateMessage(data.customer_name, status),
   });
+
+  await notifyAppointmentStatusChangedForCustomer(data as AppointmentRecord, status);
 
   return { ok: true as const, appointment: data as AppointmentRecord };
 }
