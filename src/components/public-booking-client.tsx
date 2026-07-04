@@ -40,8 +40,39 @@ type PublicData = {
   settings: BookingSettingsRecord[];
 };
 
+const weekdays = ["Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"];
+
 function today() {
   return new Date().toISOString().slice(0, 10);
+}
+
+function parseDateInput(value: string) {
+  const [year, month, day] = value.split("-").map(Number);
+
+  if (!year || !month || !day) {
+    return new Date();
+  }
+
+  return new Date(year, month - 1, day);
+}
+
+function toDateInput(value: Date) {
+  return `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, "0")}-${String(value.getDate()).padStart(2, "0")}`;
+}
+
+function getNextDateForWeekday(weekday: number, fromDate = today()) {
+  const date = parseDateInput(fromDate);
+  const diff = (weekday - date.getDay() + 7) % 7;
+  date.setDate(date.getDate() + diff);
+  return toDateInput(date);
+}
+
+function formatDateLabel(value: string) {
+  return new Intl.DateTimeFormat("pt-BR", {
+    weekday: "long",
+    day: "2-digit",
+    month: "2-digit",
+  }).format(parseDateInput(value));
 }
 
 export function PublicBookingClient({ slug }: { slug: string }) {
@@ -50,6 +81,7 @@ export function PublicBookingClient({ slug }: { slug: string }) {
   const [serviceId, setServiceId] = useState("");
   const [professionalId, setProfessionalId] = useState("");
   const [date, setDate] = useState(today());
+  const [showAllDates, setShowAllDates] = useState(false);
   const [time, setTime] = useState("");
   const [slots, setSlots] = useState<AvailabilitySlot[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -98,6 +130,30 @@ export function PublicBookingClient({ slug }: { slug: string }) {
   const effectiveProfessionalId = professionalsForService.some((professional) => professional.id === professionalId)
     ? professionalId
     : professionalsForService[0]?.id ?? "";
+  const selectedSettings = useMemo(
+    () => data?.settings.find((setting) => setting.professional_id === effectiveProfessionalId) ?? null,
+    [data?.settings, effectiveProfessionalId],
+  );
+  const preferredWeekday =
+    selectedSettings?.priority_mode === "preferred_day_first" && selectedSettings.preferred_weekday !== null
+      ? selectedSettings.preferred_weekday
+      : null;
+  const preferredDate = useMemo(
+    () => (preferredWeekday === null ? null : getNextDateForWeekday(preferredWeekday)),
+    [preferredWeekday],
+  );
+  const preferredDayName = preferredWeekday === null ? "" : weekdays[preferredWeekday];
+
+  useEffect(() => {
+    setShowAllDates(false);
+  }, [effectiveProfessionalId, serviceId]);
+
+  useEffect(() => {
+    if (preferredDate && !showAllDates && date !== preferredDate) {
+      setDate(preferredDate);
+      setTime("");
+    }
+  }, [date, preferredDate, showAllDates]);
 
   useEffect(() => {
     async function loadSlots() {
@@ -284,7 +340,39 @@ export function PublicBookingClient({ slug }: { slug: string }) {
                     <CalendarDays className="size-5 text-primary" />
                     Data
                   </h2>
-                  <Input className="mt-4" type="date" value={date} min={today()} onChange={(event) => setDate(event.target.value)} />
+                  {preferredDate ? (
+                    <div className="mt-4 space-y-3">
+                      <div className="rounded-lg border border-primary/20 bg-secondary p-3 text-sm">
+                        <p className="font-medium text-slate-950">Horários recomendados para {preferredDayName}.</p>
+                        <p className="mt-1 text-muted-foreground">
+                          Estamos mostrando primeiro {formatDateLabel(preferredDate)} para ajudar o estabelecimento a preencher esse dia.
+                        </p>
+                      </div>
+                      {showAllDates ? (
+                        <>
+                          <Input type="date" value={date} min={today()} onChange={(event) => setDate(event.target.value)} />
+                          <Button
+                            type="button"
+                            variant="outline"
+                            className="w-full"
+                            onClick={() => {
+                              setShowAllDates(false);
+                              setDate(preferredDate);
+                              setTime("");
+                            }}
+                          >
+                            Voltar ao dia preferido
+                          </Button>
+                        </>
+                      ) : (
+                        <Button type="button" variant="outline" className="w-full" onClick={() => setShowAllDates(true)}>
+                          Ver outras datas
+                        </Button>
+                      )}
+                    </div>
+                  ) : (
+                    <Input className="mt-4" type="date" value={date} min={today()} onChange={(event) => setDate(event.target.value)} />
+                  )}
                 </CardContent>
               </Card>
               <Card>

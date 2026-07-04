@@ -49,6 +49,8 @@ type SettingsDraft = {
   minimum_notice_minutes: number;
   booking_window_days: number;
   slot_step_minutes: number;
+  preferred_weekday: number | null;
+  priority_mode: "none" | "preferred_day_first";
   cancellation_notice_minutes: number;
   reschedule_notice_minutes: number;
 };
@@ -58,6 +60,8 @@ const defaultSettings: SettingsDraft = {
   minimum_notice_minutes: 0,
   booking_window_days: 60,
   slot_step_minutes: 15,
+  preferred_weekday: null,
+  priority_mode: "none",
   cancellation_notice_minutes: 1440,
   reschedule_notice_minutes: 1440,
 };
@@ -243,6 +247,8 @@ function buildSettingsDraft(professionalId: string, settings: BookingSettingsRec
     minimum_notice_minutes: record.minimum_notice_minutes,
     booking_window_days: record.booking_window_days,
     slot_step_minutes: record.slot_step_minutes,
+    preferred_weekday: record.preferred_weekday,
+    priority_mode: record.priority_mode ?? "none",
     cancellation_notice_minutes: record.cancellation_notice_minutes ?? 1440,
     reschedule_notice_minutes: record.reschedule_notice_minutes ?? 1440,
   };
@@ -431,7 +437,7 @@ export function AgendaView({
         .order("start_time", { ascending: true }),
       supabase
         .from("professional_booking_settings")
-        .select("id,business_id,professional_id,buffer_minutes,minimum_notice_minutes,booking_window_days,slot_step_minutes,cancellation_notice_minutes,reschedule_notice_minutes,created_at,updated_at")
+        .select("id,business_id,professional_id,buffer_minutes,minimum_notice_minutes,booking_window_days,slot_step_minutes,preferred_weekday,priority_mode,cancellation_notice_minutes,reschedule_notice_minutes,created_at,updated_at")
         .eq("business_id", businessId),
       supabase
         .from("schedule_blocks")
@@ -511,11 +517,15 @@ export function AgendaView({
     setIsSaving(true);
     setMessage(null);
     const supabase = createClient();
+    const normalizedSettingsDraft = {
+      ...settingsDraft,
+      preferred_weekday: settingsDraft.priority_mode === "preferred_day_first" ? settingsDraft.preferred_weekday ?? 1 : null,
+    };
     const { error } = await supabase.from("professional_booking_settings").upsert(
       {
         business_id: businessId,
         professional_id: selectedProfessionalId,
-        ...settingsDraft,
+        ...normalizedSettingsDraft,
       },
       { onConflict: "professional_id" },
     );
@@ -1126,6 +1136,52 @@ export function AgendaView({
                             {[5, 10, 15, 20, 30, 60].map((step) => (
                               <option key={step} value={step}>
                                 {step} min
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                        <div className="space-y-2">
+                          <div>
+                            <Label htmlFor="priority-mode">Priorizar preenchimento</Label>
+                            <FieldHelp>Direciona o cliente para o dia que você quer preencher primeiro.</FieldHelp>
+                          </div>
+                          <select
+                            id="priority-mode"
+                            className="h-9 w-full rounded-lg border bg-white px-3 text-sm"
+                            value={settingsDraft.priority_mode}
+                            onChange={(event) =>
+                              setSettingsDraft((current) => ({
+                                ...current,
+                                priority_mode: event.target.value as SettingsDraft["priority_mode"],
+                                preferred_weekday:
+                                  event.target.value === "preferred_day_first" ? current.preferred_weekday ?? 1 : null,
+                              }))
+                            }
+                          >
+                            <option value="none">Sem prioridade</option>
+                            <option value="preferred_day_first">Mostrar dia preferido primeiro</option>
+                          </select>
+                        </div>
+                        <div className="space-y-2">
+                          <div>
+                            <Label htmlFor="preferred-weekday">Dia preferido</Label>
+                            <FieldHelp>O agendamento público abre primeiro na próxima data deste dia.</FieldHelp>
+                          </div>
+                          <select
+                            id="preferred-weekday"
+                            className="h-9 w-full rounded-lg border bg-white px-3 text-sm disabled:bg-secondary disabled:text-muted-foreground"
+                            value={settingsDraft.preferred_weekday ?? 1}
+                            disabled={settingsDraft.priority_mode !== "preferred_day_first"}
+                            onChange={(event) =>
+                              setSettingsDraft((current) => ({
+                                ...current,
+                                preferred_weekday: Number(event.target.value),
+                              }))
+                            }
+                          >
+                            {weekdays.map((day, index) => (
+                              <option key={day} value={index}>
+                                {day}
                               </option>
                             ))}
                           </select>

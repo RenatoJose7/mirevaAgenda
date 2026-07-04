@@ -122,6 +122,8 @@ export type BookingSettingsRecord = {
   minimum_notice_minutes: number;
   booking_window_days: number;
   slot_step_minutes: number;
+  preferred_weekday: number | null;
+  priority_mode: "none" | "preferred_day_first";
   cancellation_notice_minutes?: number;
   reschedule_notice_minutes?: number;
   created_at: string;

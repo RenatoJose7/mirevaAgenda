@@ -74,7 +74,7 @@ export async function getPublicBookingData(slug: string): Promise<PublicBookingD
       .eq("is_active", true),
     supabase
       .from("professional_booking_settings")
-      .select("id,business_id,professional_id,buffer_minutes,minimum_notice_minutes,booking_window_days,slot_step_minutes,cancellation_notice_minutes,reschedule_notice_minutes,created_at,updated_at")
+      .select("id,business_id,professional_id,buffer_minutes,minimum_notice_minutes,booking_window_days,slot_step_minutes,preferred_weekday,priority_mode,cancellation_notice_minutes,reschedule_notice_minutes,created_at,updated_at")
       .eq("business_id", business.id),
   ]);
 
