@@ -40,5 +40,5 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     return NextResponse.json({ error: result.message }, { status: 400 });
   }
 
-  return NextResponse.json({ appointment: result.appointment });
+  return NextResponse.json({ appointment: result.appointment, attendanceControl: result.attendanceControl ?? null });
 }

@@ -3,6 +3,7 @@ import type {
   AppointmentRecord,
   BusinessSubscriptionRecord,
   BookingSettingsRecord,
+  CustomerAttendanceControlRecord,
   InternalNotificationRecord,
   PlanUsage,
   ProfessionalRecord,
@@ -193,6 +194,24 @@ export async function getAppointmentsForBusiness(
   }
 
   return (data ?? []) as AppointmentRecord[];
+}
+
+export async function getCustomerAttendanceControlsForBusiness(businessId: string) {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("customer_attendance_controls")
+    .select("id,business_id,professional_id,customer_name,customer_whatsapp,no_show_count,last_no_show_at,blocked_at,blocked_by_appointment_id,unblocked_at,created_at,updated_at")
+    .eq("business_id", businessId)
+    .gt("no_show_count", 0)
+    .order("blocked_at", { ascending: false, nullsFirst: false })
+    .order("no_show_count", { ascending: false })
+    .order("last_no_show_at", { ascending: false });
+
+  if (error) {
+    return [];
+  }
+
+  return (data ?? []) as CustomerAttendanceControlRecord[];
 }
 
 export async function getNotificationsForBusiness(businessId: string) {

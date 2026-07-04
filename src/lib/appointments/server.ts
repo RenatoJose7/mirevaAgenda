@@ -5,6 +5,7 @@ import type {
   AppointmentRecord,
   AppointmentStatus,
   BookingSettingsRecord,
+  CustomerAttendanceControlRecord,
   InternalNotificationRecord,
   ProfessionalRecord,
   ProfessionalServiceRecord,
@@ -18,6 +19,12 @@ import {
 } from "@/lib/email/appointments";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
+
+const noShowBlockThreshold = 3;
+const blockedContactMessage =
+  "Identificamos que este contato possui agendamentos anteriores sem comparecimento. Para realizar um novo agendamento, entre em contato diretamente com o profissional.";
+const activeAppointmentMessage =
+  "Este contato já possui um agendamento futuro ativo. Cancele, remarque ou conclua o agendamento atual antes de criar outro.";
 
 export type PublicBookingData = {
   business: {
@@ -147,6 +154,21 @@ export async function createPublicAppointment(input: {
     return { ok: false as const, message: "Estabelecimento não encontrado." };
   }
 
+  if (!isValidBrazilianWhatsapp(input.customerWhatsapp)) {
+    return { ok: false as const, message: "Informe um WhatsApp válido para receber informações sobre sua reserva." };
+  }
+
+  const customerWhatsapp = normalizeWhatsapp(input.customerWhatsapp);
+  const contactRules = await validateCustomerCanCreateAppointment({
+    businessId: data.business.id,
+    professionalId: input.professionalId,
+    customerWhatsapp,
+  });
+
+  if (!contactRules.ok) {
+    return contactRules;
+  }
+
   const availability = await getPublicAvailability({
     slug: input.slug,
     professionalId: input.professionalId,
@@ -173,11 +195,6 @@ export async function createPublicAppointment(input: {
     (item) => item.professional_id === input.professionalId && item.service_id === input.serviceId && item.is_active,
   );
 
-  if (!isValidBrazilianWhatsapp(input.customerWhatsapp)) {
-    return { ok: false as const, message: "Informe um WhatsApp válido para receber informações sobre sua reserva." };
-  }
-
-  const customerWhatsapp = normalizeWhatsapp(input.customerWhatsapp);
   const status = data.business.booking_confirmation_mode === "automatic" ? "confirmed" : "pending";
   const cancelToken = secureToken();
   const rescheduleToken = secureToken();
@@ -410,6 +427,22 @@ export async function createInternalAppointment(input: {
   customerEmail?: string | null;
 }) {
   const supabase = await createClient();
+
+  if (!isValidBrazilianWhatsapp(input.customerWhatsapp)) {
+    return { ok: false as const, message: "Informe um WhatsApp válido." };
+  }
+
+  const customerWhatsapp = normalizeWhatsapp(input.customerWhatsapp);
+  const contactRules = await validateCustomerCanCreateAppointment({
+    businessId: input.businessId,
+    professionalId: input.professionalId,
+    customerWhatsapp,
+  });
+
+  if (!contactRules.ok) {
+    return contactRules;
+  }
+
   const availability = await getAvailabilityForBusiness({
     businessId: input.businessId,
     professionalId: input.professionalId,
@@ -430,11 +463,6 @@ export async function createInternalAppointment(input: {
     };
   }
 
-  if (!isValidBrazilianWhatsapp(input.customerWhatsapp)) {
-    return { ok: false as const, message: "Informe um WhatsApp válido." };
-  }
-
-  const customerWhatsapp = normalizeWhatsapp(input.customerWhatsapp);
   const { data: customer, error: customerError } = await supabase
     .from("customers")
     .upsert(
@@ -491,6 +519,17 @@ export async function updateAppointmentStatus({
   status: AppointmentStatus;
 }) {
   const supabase = await createClient();
+  const { data: currentAppointment, error: currentError } = await supabase
+    .from("appointments")
+    .select("*")
+    .eq("id", appointmentId)
+    .eq("business_id", businessId)
+    .single();
+
+  if (currentError || !currentAppointment) {
+    return { ok: false as const, message: "Agendamento não encontrado." };
+  }
+
   const { data, error } = await supabase
     .from("appointments")
     .update({ status, cancelled_at: status === "cancelled" ? new Date().toISOString() : null })
@@ -513,7 +552,150 @@ export async function updateAppointmentStatus({
 
   await notifyAppointmentStatusChangedForCustomer(data as AppointmentRecord, status);
 
-  return { ok: true as const, appointment: data as AppointmentRecord };
+  const attendanceControl =
+    status === "no_show" && (currentAppointment as AppointmentRecord).status !== "no_show"
+      ? await registerNoShowForAppointment(data as AppointmentRecord)
+      : null;
+
+  return { ok: true as const, appointment: data as AppointmentRecord, attendanceControl };
+}
+
+async function validateCustomerCanCreateAppointment({
+  businessId,
+  professionalId,
+  customerWhatsapp,
+}: {
+  businessId: string;
+  professionalId: string;
+  customerWhatsapp: string;
+}) {
+  const supabase = createAdminClient();
+  const { data: control } = await supabase
+    .from("customer_attendance_controls")
+    .select("id,no_show_count,blocked_at")
+    .eq("business_id", businessId)
+    .eq("professional_id", professionalId)
+    .eq("customer_whatsapp", customerWhatsapp)
+    .maybeSingle();
+
+  if (control?.blocked_at) {
+    return { ok: false as const, message: blockedContactMessage, reason: "blocked_contact" as const };
+  }
+
+  const activeAppointment = await getFutureActiveAppointmentForContact({
+    businessId,
+    customerWhatsapp,
+  });
+
+  if (activeAppointment) {
+    return { ok: false as const, message: activeAppointmentMessage, reason: "active_appointment" as const };
+  }
+
+  return { ok: true as const };
+}
+
+async function getFutureActiveAppointmentForContact({
+  businessId,
+  customerWhatsapp,
+}: {
+  businessId: string;
+  customerWhatsapp: string;
+}) {
+  const supabase = createAdminClient();
+  const now = getCurrentSaoPauloDateTime();
+  const { data } = await supabase
+    .from("appointments")
+    .select("id,appointment_date,start_time,status")
+    .eq("business_id", businessId)
+    .eq("customer_whatsapp", customerWhatsapp)
+    .in("status", ["pending", "confirmed"])
+    .gte("appointment_date", now.date)
+    .order("appointment_date", { ascending: true })
+    .order("start_time", { ascending: true })
+    .limit(10);
+
+  return (data ?? []).find((appointment) => {
+    if (appointment.appointment_date > now.date) {
+      return true;
+    }
+
+    return appointment.appointment_date === now.date && appointment.start_time.slice(0, 5) > now.time;
+  }) ?? null;
+}
+
+async function registerNoShowForAppointment(appointment: AppointmentRecord) {
+  const supabase = createAdminClient();
+  const now = new Date().toISOString();
+  const customerWhatsapp = normalizeWhatsapp(appointment.customer_whatsapp);
+  const { data: control, error: controlError } = await supabase
+    .from("customer_attendance_controls")
+    .upsert(
+      {
+        business_id: appointment.business_id,
+        professional_id: appointment.professional_id,
+        customer_name: appointment.customer_name,
+        customer_whatsapp: customerWhatsapp,
+      },
+      { onConflict: "business_id,professional_id,customer_whatsapp" },
+    )
+    .select("id,business_id,professional_id,customer_name,customer_whatsapp,no_show_count,last_no_show_at,blocked_at,blocked_by_appointment_id,unblocked_at,created_at,updated_at")
+    .single();
+
+  if (controlError || !control) {
+    return null;
+  }
+
+  const typedControl = control as CustomerAttendanceControlRecord;
+  const { error: eventError } = await supabase.from("customer_no_show_events").insert({
+    attendance_control_id: typedControl.id,
+    business_id: appointment.business_id,
+    professional_id: appointment.professional_id,
+    appointment_id: appointment.id,
+    customer_name: appointment.customer_name,
+    customer_whatsapp: customerWhatsapp,
+    no_show_at: now,
+  });
+
+  if (eventError) {
+    return typedControl;
+  }
+
+  const nextCount = typedControl.no_show_count + 1;
+  const shouldBlock = nextCount >= noShowBlockThreshold;
+  const { data: updated } = await supabase
+    .from("customer_attendance_controls")
+    .update({
+      customer_name: appointment.customer_name,
+      no_show_count: nextCount,
+      last_no_show_at: now,
+      blocked_at: shouldBlock ? typedControl.blocked_at ?? now : typedControl.blocked_at,
+      blocked_by_appointment_id: shouldBlock ? appointment.id : typedControl.blocked_by_appointment_id,
+      unblocked_at: shouldBlock ? null : typedControl.unblocked_at,
+    })
+    .eq("id", typedControl.id)
+    .select("id,business_id,professional_id,customer_name,customer_whatsapp,no_show_count,last_no_show_at,blocked_at,blocked_by_appointment_id,unblocked_at,created_at,updated_at")
+    .single();
+
+  return (updated as CustomerAttendanceControlRecord | null) ?? typedControl;
+}
+
+function getCurrentSaoPauloDateTime() {
+  const now = new Date();
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Sao_Paulo",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).formatToParts(now);
+  const value = (type: string) => parts.find((part) => part.type === type)?.value ?? "00";
+
+  return {
+    date: `${value("year")}-${value("month")}-${value("day")}`,
+    time: `${value("hour")}:${value("minute")}`,
+  };
 }
 
 async function canChangeAppointment(appointment: AppointmentRecord, mode: "cancel" | "reschedule") {

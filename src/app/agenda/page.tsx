@@ -5,6 +5,7 @@ import {
   getBreaksForBusiness,
   getAppointmentsForBusiness,
   getFutureScheduleBlocksForBusiness,
+  getCustomerAttendanceControlsForBusiness,
   getProfessionalsForBusiness,
   getProfessionalServicesForBusiness,
   getServicesForBusiness,
@@ -17,7 +18,7 @@ export const dynamic = "force-dynamic";
 export default async function AgendaPage() {
   const business = await requireBusiness();
   const today = new Date().toISOString().slice(0, 10);
-  const [professionals, services, links, workingHours, breaks, settings, blocks, appointments, unreadCount] = await Promise.all([
+  const [professionals, services, links, workingHours, breaks, settings, blocks, appointments, attendanceControls, unreadCount] = await Promise.all([
     getProfessionalsForBusiness(business.id),
     getServicesForBusiness(business.id),
     getProfessionalServicesForBusiness(business.id),
@@ -26,6 +27,7 @@ export default async function AgendaPage() {
     getBookingSettingsForBusiness(business.id),
     getFutureScheduleBlocksForBusiness(business.id),
     getAppointmentsForBusiness(business.id, { from: today, limit: 200 }),
+    getCustomerAttendanceControlsForBusiness(business.id),
     getUnreadNotificationCountForBusiness(business.id),
   ]);
 
@@ -43,6 +45,7 @@ export default async function AgendaPage() {
       initialSettings={settings}
       initialBlocks={blocks}
       initialAppointments={appointments}
+      initialAttendanceControls={attendanceControls}
       unreadCount={unreadCount}
     />
   );

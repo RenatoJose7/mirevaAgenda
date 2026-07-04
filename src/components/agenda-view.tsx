@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { CalendarCheck, CalendarX, Clock, Phone, Save, Search, Settings2, TimerReset } from "lucide-react";
+import { CalendarCheck, CalendarX, Clock, Phone, Save, Search, Settings2, ShieldAlert, TimerReset, Unlock } from "lucide-react";
 import { AuthNotice } from "@/components/auth-notice";
 import { AdminShell } from "@/components/admin-shell";
 import { StatusBadge } from "@/components/status-badge";
@@ -15,6 +15,7 @@ import type {
   AvailabilitySlot,
   AppointmentRecord,
   BookingSettingsRecord,
+  CustomerAttendanceControlRecord,
   ProfessionalBreakRecord,
   ProfessionalRecord,
   ProfessionalServiceRecord,
@@ -22,7 +23,7 @@ import type {
   ServiceRecord,
   WorkingHourRecord,
 } from "@/lib/business/types";
-import { formatWhatsappInput } from "@/lib/appointments/format";
+import { formatWhatsappInput, normalizeWhatsapp } from "@/lib/appointments/format";
 import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 
@@ -115,6 +116,37 @@ function getAppointmentTone(status: AppointmentRecord["status"]) {
   } satisfies Record<AppointmentRecord["status"], string>;
 
   return tones[status];
+}
+
+function getAttendanceControlForAppointment(
+  appointment: AppointmentRecord,
+  controls: CustomerAttendanceControlRecord[],
+) {
+  const customerWhatsapp = normalizeWhatsapp(appointment.customer_whatsapp);
+
+  return controls.find(
+    (control) =>
+      control.business_id === appointment.business_id &&
+      control.professional_id === appointment.professional_id &&
+      control.customer_whatsapp === customerWhatsapp,
+  ) ?? null;
+}
+
+function formatDateTime(value: string | null) {
+  if (!value) {
+    return "-";
+  }
+
+  const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) {
+    return "-";
+  }
+
+  return new Intl.DateTimeFormat("pt-BR", {
+    dateStyle: "short",
+    timeStyle: "short",
+  }).format(date);
 }
 
 function getFriendlyTimeInput(totalMinutes: number) {
@@ -282,6 +314,7 @@ export function AgendaView({
   initialSettings,
   initialBlocks,
   initialAppointments,
+  initialAttendanceControls,
   unreadCount,
 }: {
   businessId: string;
@@ -296,6 +329,7 @@ export function AgendaView({
   initialSettings: BookingSettingsRecord[];
   initialBlocks: ScheduleBlockRecord[];
   initialAppointments: AppointmentRecord[];
+  initialAttendanceControls: CustomerAttendanceControlRecord[];
   unreadCount: number;
 }) {
   const [workingHours, setWorkingHours] = useState(initialWorkingHours);
@@ -303,6 +337,7 @@ export function AgendaView({
   const [settings, setSettings] = useState(initialSettings);
   const [blocks, setBlocks] = useState(initialBlocks);
   const [appointments, setAppointments] = useState(initialAppointments);
+  const [attendanceControls, setAttendanceControls] = useState(initialAttendanceControls);
   const [selectedProfessionalId, setSelectedProfessionalId] = useState(initialProfessionals[0]?.id ?? "");
   const [selectedServiceId, setSelectedServiceId] = useState(initialServices[0]?.id ?? "");
   const [workdayDraft, setWorkdayDraft] = useState<WorkdayDraft[]>(
@@ -356,6 +391,14 @@ export function AgendaView({
     : linkedServices[0]?.id ?? "";
   const professionalBreaks = breaks.filter((item) => item.professional_id === selectedProfessionalId && item.is_active);
   const professionalBlocks = blocks.filter((item) => item.professional_id === selectedProfessionalId && item.is_active);
+  const selectedProfessionalAttendanceControls = useMemo(
+    () => attendanceControls.filter((item) => item.professional_id === selectedProfessionalId),
+    [attendanceControls, selectedProfessionalId],
+  );
+  const selectedProfessionalBlockedControls = useMemo(
+    () => selectedProfessionalAttendanceControls.filter((item) => item.blocked_at),
+    [selectedProfessionalAttendanceControls],
+  );
   const selectedWeekday = useMemo(() => new Date(`${agendaDate}T00:00:00`).getDay(), [agendaDate]);
   const selectedDayHours = useMemo(
     () =>
@@ -711,6 +754,33 @@ export function AgendaView({
     setMessage({ type: "success", text: "Agendamento manual criado." });
   }
 
+  function upsertAttendanceControl(control: CustomerAttendanceControlRecord) {
+    setAttendanceControls((current) => {
+      const exists = current.some((item) => item.id === control.id);
+
+      if (exists) {
+        return current.map((item) => (item.id === control.id ? control : item));
+      }
+
+      return [control, ...current];
+    });
+  }
+
+  async function unblockCustomer(controlId: string) {
+    const response = await fetch(`/api/customer-attendance/${controlId}/unblock`, {
+      method: "POST",
+    });
+    const payload = await response.json();
+
+    if (!response.ok) {
+      setMessage({ type: "error", text: payload.error ?? "Não foi possível desbloquear o cliente." });
+      return;
+    }
+
+    upsertAttendanceControl(payload.attendanceControl);
+    setMessage({ type: "success", text: "Cliente desbloqueado para novos agendamentos." });
+  }
+
   async function updateStatus(appointmentId: string, status: "confirmed" | "cancelled" | "no_show" | "completed") {
     const response = await fetch(`/api/appointments/${appointmentId}/status`, {
       method: "POST",
@@ -725,6 +795,21 @@ export function AgendaView({
     }
 
     setAppointments((current) => current.map((item) => (item.id === appointmentId ? payload.appointment : item)));
+
+    if (payload.attendanceControl) {
+      upsertAttendanceControl(payload.attendanceControl);
+    }
+
+    if (status === "no_show" && payload.attendanceControl?.blocked_at) {
+      setMessage({ type: "success", text: "Falta registrada. Este cliente foi bloqueado para novos agendamentos automáticos." });
+      return;
+    }
+
+    if (status === "no_show" && payload.attendanceControl?.no_show_count >= 2) {
+      setMessage({ type: "success", text: `Falta registrada. Este cliente já tem ${payload.attendanceControl.no_show_count} faltas.` });
+      return;
+    }
+
     setMessage({ type: "success", text: "Status atualizado." });
   }
 
@@ -840,6 +925,9 @@ export function AgendaView({
                           const service = appointment ? initialServices.find((item) => item.id === appointment.service_id) : null;
                           const customerPhone = appointment ? formatCustomerPhone(appointment.customer_whatsapp) : "";
                           const whatsappHref = appointment ? getWhatsappHref(appointment.customer_whatsapp) : null;
+                          const attendanceControl = appointment
+                            ? getAttendanceControlForAppointment(appointment, attendanceControls)
+                            : null;
                           return (
                             <div key={`${time}-${appointment?.id ?? "free"}`} className="grid gap-3 rounded-lg border bg-white p-3 sm:grid-cols-[5rem_1fr] sm:items-center">
                               <span className="text-sm font-semibold text-primary">{time}</span>
@@ -855,6 +943,14 @@ export function AgendaView({
                                     <p className="text-sm opacity-75">
                                       {appointment.customer_name} até {trimTime(appointment.end_time)}
                                     </p>
+                                    {attendanceControl && attendanceControl.no_show_count >= 2 && (
+                                      <p className="inline-flex w-fit items-center gap-1 rounded-md bg-amber-100 px-2 py-1 text-xs font-semibold text-amber-900">
+                                        <ShieldAlert className="size-3" />
+                                        {attendanceControl.blocked_at
+                                          ? `Cliente bloqueado por ${attendanceControl.no_show_count} faltas`
+                                          : `${attendanceControl.no_show_count} faltas registradas`}
+                                      </p>
+                                    )}
                                   </div>
                                   <div className="flex flex-wrap gap-2">
                                     {whatsappHref ? (
@@ -929,6 +1025,7 @@ export function AgendaView({
                                 const service = initialServices.find((item) => item.id === appointment.service_id);
                                 const customerPhone = formatCustomerPhone(appointment.customer_whatsapp);
                                 const whatsappHref = getWhatsappHref(appointment.customer_whatsapp);
+                                const attendanceControl = getAttendanceControlForAppointment(appointment, attendanceControls);
                                 const start = toMinutes(appointment.start_time);
                                 const end = toMinutes(appointment.end_time);
                                 const top = ((start - agendaGrid.start) / 60) * agendaGridHourHeight;
@@ -972,6 +1069,12 @@ export function AgendaView({
                                         Ate {trimTime(appointment.end_time)}
                                       </p>
                                     )}
+                                    {height >= 132 && attendanceControl && attendanceControl.no_show_count >= 2 && (
+                                      <p className="mt-1 flex items-center gap-1 truncate text-xs font-semibold text-amber-900">
+                                        <ShieldAlert className="size-3" />
+                                        {attendanceControl.no_show_count} faltas
+                                      </p>
+                                    )}
                                   </div>
                                 );
                               })}
@@ -983,55 +1086,98 @@ export function AgendaView({
                   </CardContent>
                 </Card>
 
-                <Card>
-                  <CardHeader>
-                    <CardTitle>Novo agendamento</CardTitle>
-                  </CardHeader>
-                  <CardContent className="space-y-3">
-                    <select
-                      className="h-9 w-full rounded-lg border bg-white px-3 text-sm"
-                      value={selectedServiceId}
-                      onChange={(event) => setSelectedServiceId(event.target.value)}
-                    >
-                      {linkedServices.map((service) => (
-                        <option key={service.id} value={service.id}>
-                          {service.name}
-                        </option>
-                      ))}
-                    </select>
-                    <Input
-                      type="date"
-                      value={manualDraft.date}
-                      onChange={(event) => setManualDraft((current) => ({ ...current, date: event.target.value }))}
-                    />
-                    <Input
-                      type="time"
-                      value={manualDraft.time}
-                      onChange={(event) => setManualDraft((current) => ({ ...current, time: event.target.value }))}
-                    />
-                    <Input
-                      placeholder="Cliente"
-                      value={manualDraft.customerName}
-                      onChange={(event) => setManualDraft((current) => ({ ...current, customerName: event.target.value }))}
-                    />
-                    <Input
-                      placeholder="WhatsApp"
-                      inputMode="tel"
-                      value={manualDraft.customerWhatsapp}
-                      onChange={(event) =>
-                        setManualDraft((current) => ({ ...current, customerWhatsapp: formatWhatsappInput(event.target.value) }))
-                      }
-                    />
-                    <Input
-                      placeholder="E-mail opcional"
-                      value={manualDraft.customerEmail}
-                      onChange={(event) => setManualDraft((current) => ({ ...current, customerEmail: event.target.value }))}
-                    />
-                    <Button className="w-full" onClick={createManualAppointment} disabled={!selectedServiceId || !manualDraft.time}>
-                      Criar agendamento
-                    </Button>
-                  </CardContent>
-                </Card>
+                <div className="space-y-6">
+                  <Card>
+                    <CardHeader>
+                      <CardTitle>Novo agendamento</CardTitle>
+                    </CardHeader>
+                    <CardContent className="space-y-3">
+                      <select
+                        className="h-9 w-full rounded-lg border bg-white px-3 text-sm"
+                        value={selectedServiceId}
+                        onChange={(event) => setSelectedServiceId(event.target.value)}
+                      >
+                        {linkedServices.map((service) => (
+                          <option key={service.id} value={service.id}>
+                            {service.name}
+                          </option>
+                        ))}
+                      </select>
+                      <Input
+                        type="date"
+                        value={manualDraft.date}
+                        onChange={(event) => setManualDraft((current) => ({ ...current, date: event.target.value }))}
+                      />
+                      <Input
+                        type="time"
+                        value={manualDraft.time}
+                        onChange={(event) => setManualDraft((current) => ({ ...current, time: event.target.value }))}
+                      />
+                      <Input
+                        placeholder="Cliente"
+                        value={manualDraft.customerName}
+                        onChange={(event) => setManualDraft((current) => ({ ...current, customerName: event.target.value }))}
+                      />
+                      <Input
+                        placeholder="WhatsApp"
+                        inputMode="tel"
+                        value={manualDraft.customerWhatsapp}
+                        onChange={(event) =>
+                          setManualDraft((current) => ({ ...current, customerWhatsapp: formatWhatsappInput(event.target.value) }))
+                        }
+                      />
+                      <Input
+                        placeholder="E-mail opcional"
+                        value={manualDraft.customerEmail}
+                        onChange={(event) => setManualDraft((current) => ({ ...current, customerEmail: event.target.value }))}
+                      />
+                      <Button className="w-full" onClick={createManualAppointment} disabled={!selectedServiceId || !manualDraft.time}>
+                        Criar agendamento
+                      </Button>
+                    </CardContent>
+                  </Card>
+
+                  <Card>
+                    <CardHeader>
+                      <CardTitle className="flex items-center gap-2">
+                        <ShieldAlert className="size-5 text-primary" />
+                        Clientes bloqueados
+                      </CardTitle>
+                      <p className="text-sm text-muted-foreground">
+                        Contatos com 3 faltas ficam bloqueados para novos agendamentos automáticos.
+                      </p>
+                    </CardHeader>
+                    <CardContent className="space-y-3">
+                      {selectedProfessionalBlockedControls.length === 0 ? (
+                        <p className="rounded-lg bg-secondary p-3 text-sm text-muted-foreground">
+                          Nenhum cliente bloqueado para este profissional.
+                        </p>
+                      ) : (
+                        selectedProfessionalBlockedControls.map((control) => (
+                          <div key={control.id} className="space-y-3 rounded-lg border bg-white p-3">
+                            <div>
+                              <p className="font-semibold text-slate-950">{control.customer_name}</p>
+                              <p className="text-sm text-muted-foreground">{formatCustomerPhone(control.customer_whatsapp)}</p>
+                            </div>
+                            <div className="grid gap-2 text-xs text-muted-foreground">
+                              <span>
+                                <strong className="text-slate-700">Faltas:</strong> {control.no_show_count}
+                              </span>
+                              <span>
+                                <strong className="text-slate-700">Última falta:</strong>{" "}
+                                {formatDateTime(control.last_no_show_at)}
+                              </span>
+                            </div>
+                            <Button className="w-full" variant="outline" onClick={() => void unblockCustomer(control.id)}>
+                              <Unlock className="size-4" />
+                              Desbloquear
+                            </Button>
+                          </div>
+                        ))
+                      )}
+                    </CardContent>
+                  </Card>
+                </div>
               </div>
             )}
 

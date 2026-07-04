@@ -169,6 +169,21 @@ export type AppointmentRecord = {
   updated_at: string;
 };
 
+export type CustomerAttendanceControlRecord = {
+  id: string;
+  business_id: string;
+  professional_id: string;
+  customer_name: string;
+  customer_whatsapp: string;
+  no_show_count: number;
+  last_no_show_at: string | null;
+  blocked_at: string | null;
+  blocked_by_appointment_id: string | null;
+  unblocked_at: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
 export type AvailabilitySlot = {
   start_time: string;
   end_time: string;
