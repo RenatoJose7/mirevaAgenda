@@ -72,13 +72,36 @@ export function getSubscriptionPlan(planId: string | null | undefined) {
 }
 
 export function getPlanPriceLabel(plan: SubscriptionPlan, billingCycle: BillingCycle) {
-  return billingCycle === "annual" ? plan.annualPriceLabel : plan.priceLabel;
+  if (billingCycle === "annual") {
+    return `${formatPriceCents(Math.round(plan.annualPriceCents / 12))}/mês`;
+  }
+
+  return plan.priceLabel;
 }
 
 export function getPlanCycleHelper(plan: SubscriptionPlan, billingCycle: BillingCycle) {
   if (billingCycle === "annual") {
-    return `Equivale a 10 meses no plano ${plan.name}.`;
+    return `Economize ${getAnnualSavingsPercent(plan)}% no anual. Cobrança de ${plan.annualPriceLabel}.`;
   }
 
   return "Cobrança mensal, sem fidelidade.";
+}
+
+function getAnnualSavingsPercent(plan: SubscriptionPlan) {
+  const monthlyYearTotal = plan.priceCents * 12;
+
+  if (monthlyYearTotal <= 0) {
+    return 0;
+  }
+
+  return Math.round(((monthlyYearTotal - plan.annualPriceCents) / monthlyYearTotal) * 100);
+}
+
+function formatPriceCents(value: number) {
+  return new Intl.NumberFormat("pt-BR", {
+    style: "currency",
+    currency: "BRL",
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(value / 100);
 }
