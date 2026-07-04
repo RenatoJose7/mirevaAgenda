@@ -67,6 +67,10 @@ function getNextDateForWeekday(weekday: number, fromDate = today()) {
 
 const weekdayNames = ["domingo", "segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", "sexta-feira", "sábado"];
 
+function isValidEmail(value: string) {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim());
+}
+
 export function PublicBookingClient({ slug }: { slug: string }) {
   const router = useRouter();
   const [data, setData] = useState<PublicData | null>(null);
@@ -174,12 +178,17 @@ export function PublicBookingClient({ slug }: { slug: string }) {
     }
 
     if (!serviceId || !effectiveProfessionalId || !date || !time || client.name.trim().length < 2) {
-      setMessage({ type: "error", text: "Preencha serviço, profissional, data, horário, nome e WhatsApp." });
+      setMessage({ type: "error", text: "Preencha serviço, profissional, data, horário, nome, WhatsApp e e-mail." });
       return;
     }
 
     if (!isValidBrazilianWhatsapp(client.whatsapp)) {
       setMessage({ type: "error", text: "Informe um WhatsApp válido para receber informações sobre sua reserva." });
+      return;
+    }
+
+    if (!isValidEmail(client.email)) {
+      setMessage({ type: "error", text: "Informe um e-mail válido para receber informações sobre sua reserva." });
       return;
     }
 
@@ -194,7 +203,7 @@ export function PublicBookingClient({ slug }: { slug: string }) {
         startTime: time,
         customerName: client.name,
         customerWhatsapp: client.whatsapp,
-        customerEmail: client.email,
+        customerEmail: client.email.trim(),
         customerNote: client.note,
       }),
     });
@@ -405,8 +414,13 @@ export function PublicBookingClient({ slug }: { slug: string }) {
                     />
                   </div>
                   <div className="space-y-2 sm:col-span-2">
-                    <Label>E-mail opcional</Label>
-                    <Input value={client.email} onChange={(event) => setClient((current) => ({ ...current, email: event.target.value }))} />
+                    <Label>E-mail</Label>
+                    <Input
+                      type="email"
+                      required
+                      value={client.email}
+                      onChange={(event) => setClient((current) => ({ ...current, email: event.target.value }))}
+                    />
                   </div>
                   <div className="space-y-2 sm:col-span-2">
                     <Label>Observação opcional</Label>

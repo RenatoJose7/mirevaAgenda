@@ -12,7 +12,7 @@ const schema = z.object({
   startTime: z.string().regex(/^\d{2}:\d{2}$/),
   customerName: z.string().min(2).max(120),
   customerWhatsapp: z.string().min(8).max(40).refine(isValidBrazilianWhatsapp),
-  customerEmail: z.string().email().optional().or(z.literal("")),
+  customerEmail: z.string().email(),
   customerNote: z.string().max(500).optional(),
 });
 
@@ -22,7 +22,7 @@ export async function POST(request: Request, context: { params: Promise<{ slug: 
   const parsed = schema.safeParse(body);
 
   if (!parsed.success) {
-    return NextResponse.json({ error: "Informe um WhatsApp válido para receber informações sobre sua reserva." }, { status: 400 });
+    return NextResponse.json({ error: "Informe WhatsApp e e-mail válidos para receber informações sobre sua reserva." }, { status: 400 });
   }
 
   try {
@@ -34,7 +34,7 @@ export async function POST(request: Request, context: { params: Promise<{ slug: 
       startTime: parsed.data.startTime,
       customerName: parsed.data.customerName,
       customerWhatsapp: parsed.data.customerWhatsapp,
-      customerEmail: parsed.data.customerEmail || null,
+      customerEmail: parsed.data.customerEmail,
       customerNote: parsed.data.customerNote || null,
     });
 
