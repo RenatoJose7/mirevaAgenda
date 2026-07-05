@@ -177,6 +177,7 @@ function buildAppointmentDetails(appointment: AppointmentRecord, context: Appoin
     ["Data e horario", formatAppointmentDate(appointment.appointment_date, appointment.start_time, appointment.end_time)],
     ["Servico", context.serviceName ?? "Servico agendado"],
     ["Profissional", context.professionalName ?? "Profissional"],
+    ["Atendimento", formatAppointmentAttendance(appointment)],
     ["Status", appointmentStatusLabels[appointment.status]],
     ["WhatsApp", appointment.customer_whatsapp],
     ["E-mail", appointment.customer_email ?? "Nao informado"],
@@ -204,10 +205,20 @@ function buildTextDetails(appointment: AppointmentRecord, context: AppointmentEm
     `Data e horario: ${formatAppointmentDate(appointment.appointment_date, appointment.start_time, appointment.end_time)}`,
     `Servico: ${context.serviceName ?? "Servico agendado"}`,
     `Profissional: ${context.professionalName ?? "Profissional"}`,
+    `Atendimento: ${formatAppointmentAttendance(appointment)}`,
     `Status: ${appointmentStatusLabels[appointment.status]}`,
     `WhatsApp: ${appointment.customer_whatsapp}`,
     `E-mail: ${appointment.customer_email ?? "Nao informado"}`,
   ].join("\n");
+}
+
+function formatAppointmentAttendance(appointment: AppointmentRecord) {
+  if (appointment.attendance_format === "online") {
+    return appointment.attendance_online_note ? `Online - ${appointment.attendance_online_note}` : "Online";
+  }
+
+  const location = appointment.attendance_location_name || "Presencial";
+  return appointment.attendance_location_address ? `${location} - ${appointment.attendance_location_address}` : location;
 }
 
 function renderEmail({

@@ -124,8 +124,24 @@ export type BookingSettingsRecord = {
   slot_step_minutes: number;
   preferred_weekday: number | null;
   priority_mode: "none" | "preferred_day_first";
+  attendance_mode: "in_person" | "online" | "hybrid";
+  online_meeting_note: string | null;
   cancellation_notice_minutes?: number;
   reschedule_notice_minutes?: number;
+  created_at: string;
+  updated_at: string;
+};
+
+export type AttendanceLocationRecord = {
+  id: string;
+  business_id: string;
+  professional_id: string;
+  name: string;
+  address: string | null;
+  notes: string | null;
+  is_active: boolean;
+  is_primary: boolean;
+  sort_order: number;
   created_at: string;
   updated_at: string;
 };
@@ -161,6 +177,11 @@ export type AppointmentRecord = {
   end_time: string;
   status: AppointmentStatus;
   source: "internal" | "public";
+  attendance_format: "in_person" | "online";
+  attendance_location_id: string | null;
+  attendance_location_name: string | null;
+  attendance_location_address: string | null;
+  attendance_online_note: string | null;
   notes?: string | null;
   cancel_token: string | null;
   reschedule_token: string | null;

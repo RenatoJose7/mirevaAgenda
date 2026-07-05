@@ -14,6 +14,8 @@ const schema = z.object({
   customerWhatsapp: z.string().min(8).max(40).refine(isValidBrazilianWhatsapp),
   customerEmail: z.string().email(),
   customerNote: z.string().max(500).optional(),
+  attendanceFormat: z.enum(["in_person", "online"]).optional().nullable(),
+  attendanceLocationId: z.string().uuid().optional().nullable(),
 });
 
 export async function POST(request: Request, context: { params: Promise<{ slug: string }> }) {
@@ -36,6 +38,8 @@ export async function POST(request: Request, context: { params: Promise<{ slug: 
       customerWhatsapp: parsed.data.customerWhatsapp,
       customerEmail: parsed.data.customerEmail,
       customerNote: parsed.data.customerNote || null,
+      attendanceFormat: parsed.data.attendanceFormat ?? null,
+      attendanceLocationId: parsed.data.attendanceLocationId ?? null,
     });
 
     if (!result.ok) {
@@ -50,6 +54,10 @@ export async function POST(request: Request, context: { params: Promise<{ slug: 
         end_time: result.appointment.end_time,
         status: result.appointment.status,
         customer_name: result.appointment.customer_name,
+        attendance_format: result.appointment.attendance_format,
+        attendance_location_name: result.appointment.attendance_location_name,
+        attendance_location_address: result.appointment.attendance_location_address,
+        attendance_online_note: result.appointment.attendance_online_note,
         cancel_token: result.appointment.cancel_token,
         reschedule_token: result.appointment.reschedule_token,
       },

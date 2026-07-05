@@ -2,6 +2,7 @@ import { randomBytes } from "crypto";
 import { getAvailabilityForBusiness } from "@/lib/availability/server";
 import { formatAppointmentDate, getStatusUpdateMessage, isValidBrazilianWhatsapp, normalizeWhatsapp } from "@/lib/appointments/format";
 import type {
+  AttendanceLocationRecord,
   AppointmentRecord,
   AppointmentStatus,
   BookingSettingsRecord,
@@ -26,6 +27,8 @@ const blockedContactMessage =
 const activeAppointmentMessage =
   "Este contato já possui um agendamento futuro ativo. Cancele, remarque ou conclua o agendamento atual antes de criar outro.";
 
+type AttendanceLocationOption = Omit<AttendanceLocationRecord, "id"> & { id: string | null };
+
 export type PublicBookingData = {
   business: {
     id: string;
@@ -49,6 +52,7 @@ export type PublicBookingData = {
   professionals: ProfessionalRecord[];
   links: ProfessionalServiceRecord[];
   settings: BookingSettingsRecord[];
+  attendanceLocations: AttendanceLocationRecord[];
 };
 
 export async function getPublicBookingData(slug: string): Promise<PublicBookingData | null> {
@@ -63,7 +67,7 @@ export async function getPublicBookingData(slug: string): Promise<PublicBookingD
     return null;
   }
 
-  const [servicesResult, professionalsResult, linksResult, settingsResult] = await Promise.all([
+  const [servicesResult, professionalsResult, linksResult, settingsResult, attendanceLocationsResult] = await Promise.all([
     supabase
       .from("services")
       .select("id,business_id,name,short_description,base_price_cents,base_duration_minutes,is_active,sort_order,created_at,updated_at,deleted_at")
@@ -87,8 +91,15 @@ export async function getPublicBookingData(slug: string): Promise<PublicBookingD
       .eq("is_active", true),
     supabase
       .from("professional_booking_settings")
-      .select("id,business_id,professional_id,buffer_minutes,minimum_notice_minutes,booking_window_days,slot_step_minutes,preferred_weekday,priority_mode,cancellation_notice_minutes,reschedule_notice_minutes,created_at,updated_at")
+      .select("id,business_id,professional_id,buffer_minutes,minimum_notice_minutes,booking_window_days,slot_step_minutes,preferred_weekday,priority_mode,attendance_mode,online_meeting_note,cancellation_notice_minutes,reschedule_notice_minutes,created_at,updated_at")
       .eq("business_id", business.id),
+    supabase
+      .from("professional_attendance_locations")
+      .select("id,business_id,professional_id,name,address,notes,is_active,is_primary,sort_order,created_at,updated_at")
+      .eq("business_id", business.id)
+      .eq("is_active", true)
+      .order("sort_order", { ascending: true })
+      .order("created_at", { ascending: true }),
   ]);
 
   const activeServiceIds = new Set((servicesResult.data ?? []).map((service) => service.id));
@@ -105,6 +116,9 @@ export async function getPublicBookingData(slug: string): Promise<PublicBookingD
     settings: (settingsResult.data ?? []).filter((setting) =>
       activeProfessionalIds.has(setting.professional_id),
     ) as BookingSettingsRecord[],
+    attendanceLocations: (attendanceLocationsResult.data ?? []).filter((location) =>
+      activeProfessionalIds.has(location.professional_id),
+    ) as AttendanceLocationRecord[],
   };
 }
 
@@ -147,6 +161,8 @@ export async function createPublicAppointment(input: {
   customerWhatsapp: string;
   customerEmail?: string | null;
   customerNote?: string | null;
+  attendanceFormat?: "in_person" | "online" | null;
+  attendanceLocationId?: string | null;
 }) {
   const data = await getPublicBookingData(input.slug);
 
@@ -198,6 +214,18 @@ export async function createPublicAppointment(input: {
   const status = data.business.booking_confirmation_mode === "automatic" ? "confirmed" : "pending";
   const cancelToken = secureToken();
   const rescheduleToken = secureToken();
+  const attendanceSelection = resolveAttendanceSelection({
+    business: data.business,
+    settings: data.settings,
+    locations: data.attendanceLocations,
+    professionalId: input.professionalId,
+    requestedFormat: input.attendanceFormat,
+    requestedLocationId: input.attendanceLocationId,
+  });
+
+  if (!attendanceSelection.ok) {
+    return attendanceSelection;
+  }
 
   const { data: customer, error: customerError } = await supabase
     .from("customers")
@@ -234,6 +262,7 @@ export async function createPublicAppointment(input: {
       end_time: selectedSlot.end_time,
       status,
       source: "public",
+      ...attendanceSelection.appointmentFields,
       cancel_token: cancelToken,
       reschedule_token: rescheduleToken,
     })
@@ -425,6 +454,8 @@ export async function createInternalAppointment(input: {
   customerName: string;
   customerWhatsapp: string;
   customerEmail?: string | null;
+  attendanceFormat?: "in_person" | "online" | null;
+  attendanceLocationId?: string | null;
 }) {
   const supabase = await createClient();
 
@@ -481,6 +512,17 @@ export async function createInternalAppointment(input: {
     return { ok: false as const, message: "Não foi possível salvar cliente." };
   }
 
+  const attendanceSelection = await resolveInternalAttendanceSelection({
+    businessId: input.businessId,
+    professionalId: input.professionalId,
+    requestedFormat: input.attendanceFormat,
+    requestedLocationId: input.attendanceLocationId,
+  });
+
+  if (!attendanceSelection.ok) {
+    return attendanceSelection;
+  }
+
   const { data: appointment, error } = await supabase
     .from("appointments")
     .insert({
@@ -496,6 +538,7 @@ export async function createInternalAppointment(input: {
       end_time: selectedSlot.end_time,
       status: "confirmed",
       source: "internal",
+      ...attendanceSelection.appointmentFields,
       cancel_token: secureToken(),
       reschedule_token: secureToken(),
     })
@@ -558,6 +601,160 @@ export async function updateAppointmentStatus({
       : null;
 
   return { ok: true as const, appointment: data as AppointmentRecord, attendanceControl };
+}
+
+async function resolveInternalAttendanceSelection({
+  businessId,
+  professionalId,
+  requestedFormat,
+  requestedLocationId,
+}: {
+  businessId: string;
+  professionalId: string;
+  requestedFormat?: "in_person" | "online" | null;
+  requestedLocationId?: string | null;
+}) {
+  const supabase = createAdminClient();
+  const [businessResult, settingsResult, locationsResult] = await Promise.all([
+    supabase
+      .from("businesses")
+      .select("id,name,slug,segment,whatsapp,address,postal_code,street,number,complement,neighborhood,city,state,logo_url,theme_key,booking_confirmation_mode")
+      .eq("id", businessId)
+      .maybeSingle(),
+    supabase
+      .from("professional_booking_settings")
+      .select("id,business_id,professional_id,buffer_minutes,minimum_notice_minutes,booking_window_days,slot_step_minutes,preferred_weekday,priority_mode,attendance_mode,online_meeting_note,cancellation_notice_minutes,reschedule_notice_minutes,created_at,updated_at")
+      .eq("business_id", businessId)
+      .eq("professional_id", professionalId)
+      .maybeSingle(),
+    supabase
+      .from("professional_attendance_locations")
+      .select("id,business_id,professional_id,name,address,notes,is_active,is_primary,sort_order,created_at,updated_at")
+      .eq("business_id", businessId)
+      .eq("professional_id", professionalId)
+      .eq("is_active", true)
+      .order("sort_order", { ascending: true })
+      .order("created_at", { ascending: true }),
+  ]);
+
+  if (!businessResult.data) {
+    return { ok: false as const, message: "Estabelecimento nÃ£o encontrado." };
+  }
+
+  return resolveAttendanceSelection({
+    business: businessResult.data as PublicBookingData["business"],
+    settings: settingsResult.data ? [settingsResult.data as BookingSettingsRecord] : [],
+    locations: (locationsResult.data ?? []) as AttendanceLocationRecord[],
+    professionalId,
+    requestedFormat,
+    requestedLocationId,
+  });
+}
+
+function resolveAttendanceSelection({
+  business,
+  settings,
+  locations,
+  professionalId,
+  requestedFormat,
+  requestedLocationId,
+}: {
+  business: PublicBookingData["business"];
+  settings: BookingSettingsRecord[];
+  locations: AttendanceLocationRecord[];
+  professionalId: string;
+  requestedFormat?: "in_person" | "online" | null;
+  requestedLocationId?: string | null;
+}) {
+  const setting = settings.find((item) => item.professional_id === professionalId);
+  const attendanceMode = setting?.attendance_mode ?? "in_person";
+  const professionalLocations = locations
+    .filter((location) => location.professional_id === professionalId && location.is_active)
+    .sort((a, b) => {
+      if (a.is_primary !== b.is_primary) {
+        return a.is_primary ? -1 : 1;
+      }
+
+      return a.sort_order - b.sort_order || a.created_at.localeCompare(b.created_at);
+    });
+  const inPersonOptions: AttendanceLocationOption[] =
+    professionalLocations.length > 0 ? professionalLocations : [getFallbackLocation(business, professionalId)];
+  const allowsInPerson = attendanceMode === "in_person" || attendanceMode === "hybrid";
+  const allowsOnline = attendanceMode === "online" || attendanceMode === "hybrid";
+  const optionsCount = (allowsInPerson ? inPersonOptions.length : 0) + (allowsOnline ? 1 : 0);
+
+  if (!allowsInPerson && !allowsOnline) {
+    return { ok: false as const, message: "Configure um formato de atendimento para este profissional." };
+  }
+
+  if (!requestedFormat && optionsCount > 1) {
+    return { ok: false as const, message: "Escolha onde serÃ¡ o atendimento." };
+  }
+
+  const selectedFormat = requestedFormat ?? (allowsInPerson ? "in_person" : "online");
+
+  if (selectedFormat === "online") {
+    if (!allowsOnline) {
+      return { ok: false as const, message: "Atendimento online nÃ£o estÃ¡ disponÃ­vel para este profissional." };
+    }
+
+    return {
+      ok: true as const,
+      appointmentFields: {
+        attendance_format: "online" as const,
+        attendance_location_id: null,
+        attendance_location_name: null,
+        attendance_location_address: null,
+        attendance_online_note: normalizeOptionalText(setting?.online_meeting_note),
+      },
+    };
+  }
+
+  if (!allowsInPerson) {
+    return { ok: false as const, message: "Atendimento presencial nÃ£o estÃ¡ disponÃ­vel para este profissional." };
+  }
+
+  const selectedLocation = requestedLocationId
+    ? inPersonOptions.find((location) => location.id === requestedLocationId)
+    : inPersonOptions.length === 1
+      ? inPersonOptions[0]
+      : null;
+
+  if (!selectedLocation) {
+    return { ok: false as const, message: "Escolha o local do atendimento presencial." };
+  }
+
+  return {
+    ok: true as const,
+    appointmentFields: {
+      attendance_format: "in_person" as const,
+      attendance_location_id: selectedLocation.id,
+      attendance_location_name: selectedLocation.name,
+      attendance_location_address: normalizeOptionalText(selectedLocation.address),
+      attendance_online_note: null,
+    },
+  };
+}
+
+function getFallbackLocation(business: PublicBookingData["business"], professionalId: string): AttendanceLocationOption {
+  return {
+    id: null,
+    business_id: business.id,
+    professional_id: professionalId,
+    name: business.address ? "EndereÃ§o do estabelecimento" : "Atendimento presencial",
+    address: business.address,
+    notes: null,
+    is_active: true,
+    is_primary: true,
+    sort_order: 0,
+    created_at: "",
+    updated_at: "",
+  };
+}
+
+function normalizeOptionalText(value?: string | null) {
+  const trimmed = value?.trim();
+  return trimmed ? trimmed : null;
 }
 
 async function validateCustomerCanCreateAppointment({

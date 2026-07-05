@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { CalendarDays, Clock, UserRound } from "lucide-react";
+import { CalendarDays, Clock, MapPin, UserRound, Video } from "lucide-react";
 import { AuthNotice } from "@/components/auth-notice";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -12,12 +12,14 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import type {
+  AttendanceLocationRecord,
   AvailabilitySlot,
   BookingSettingsRecord,
   ProfessionalRecord,
   ProfessionalServiceRecord,
   ServiceRecord,
 } from "@/lib/business/types";
+import { buildAttendanceChoices } from "@/lib/attendance-options";
 import { formatCents } from "@/lib/business/types";
 import { formatWhatsappInput, isValidBrazilianWhatsapp } from "@/lib/appointments/format";
 import { useThemeStyle } from "@/lib/use-theme-style";
@@ -38,6 +40,7 @@ type PublicData = {
   professionals: ProfessionalRecord[];
   links: ProfessionalServiceRecord[];
   settings: BookingSettingsRecord[];
+  attendanceLocations: AttendanceLocationRecord[];
 };
 
 function today() {
@@ -79,6 +82,7 @@ export function PublicBookingClient({ slug }: { slug: string }) {
   const [date, setDate] = useState(today());
   const [showAllDates, setShowAllDates] = useState(false);
   const [time, setTime] = useState("");
+  const [attendanceChoice, setAttendanceChoice] = useState("");
   const [slots, setSlots] = useState<AvailabilitySlot[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isChecking, setIsChecking] = useState(false);
@@ -139,9 +143,40 @@ export function PublicBookingClient({ slug }: { slug: string }) {
     [preferredWeekday],
   );
   const preferredDayName = preferredWeekday === null ? "" : weekdayNames[preferredWeekday];
+  const activeAttendanceLocations = useMemo(
+    () =>
+      data?.attendanceLocations.filter(
+        (location) => location.professional_id === effectiveProfessionalId && location.is_active,
+      ) ?? [],
+    [data?.attendanceLocations, effectiveProfessionalId],
+  );
+  const attendanceChoices = useMemo(
+    () =>
+      buildAttendanceChoices({
+        setting: selectedSettings,
+        locations: activeAttendanceLocations,
+        business: { name: data?.business.name, address: data?.business.address },
+      }),
+    [activeAttendanceLocations, data?.business.address, data?.business.name, selectedSettings],
+  );
+  const selectedAttendanceChoice = useMemo(
+    () => attendanceChoices.find((choice) => choice.key === attendanceChoice) ?? attendanceChoices[0] ?? null,
+    [attendanceChoice, attendanceChoices],
+  );
   useEffect(() => {
     setShowAllDates(false);
   }, [effectiveProfessionalId, serviceId]);
+
+  useEffect(() => {
+    if (attendanceChoices.length === 0) {
+      setAttendanceChoice("");
+      return;
+    }
+
+    setAttendanceChoice((current) =>
+      attendanceChoices.some((choice) => choice.key === current) ? current : attendanceChoices[0].key,
+    );
+  }, [attendanceChoices]);
 
   useEffect(() => {
     if (preferredDate && !showAllDates && date !== preferredDate) {
@@ -177,7 +212,7 @@ export function PublicBookingClient({ slug }: { slug: string }) {
       return;
     }
 
-    if (!serviceId || !effectiveProfessionalId || !date || !time || client.name.trim().length < 2) {
+    if (!serviceId || !effectiveProfessionalId || !date || !time || client.name.trim().length < 2 || !selectedAttendanceChoice) {
       setMessage({ type: "error", text: "Preencha serviço, profissional, data, horário, nome, WhatsApp e e-mail." });
       return;
     }
@@ -205,6 +240,8 @@ export function PublicBookingClient({ slug }: { slug: string }) {
         customerWhatsapp: client.whatsapp,
         customerEmail: client.email.trim(),
         customerNote: client.note,
+        attendanceFormat: selectedAttendanceChoice.format,
+        attendanceLocationId: selectedAttendanceChoice.locationId,
       }),
     });
     const payload = await response.json();
@@ -394,6 +431,37 @@ export function PublicBookingClient({ slug }: { slug: string }) {
               </Card>
             </div>
 
+            {attendanceChoices.length > 1 && (
+              <Card>
+                <CardContent className="p-5">
+                  <h2 className="text-xl font-semibold text-slate-950">Onde será o atendimento?</h2>
+                  <div className="mt-4 grid gap-3 md:grid-cols-2">
+                    {attendanceChoices.map((choice) => {
+                      const Icon = choice.format === "online" ? Video : MapPin;
+
+                      return (
+                        <button
+                          key={choice.key}
+                          type="button"
+                          onClick={() => setAttendanceChoice(choice.key)}
+                          className={cn(
+                            "rounded-lg border bg-white p-4 text-left transition",
+                            attendanceChoice === choice.key && "border-primary bg-secondary ring-2 ring-primary/10",
+                          )}
+                        >
+                          <span className="flex items-center gap-2 font-semibold text-slate-950">
+                            <Icon className="size-4 text-primary" />
+                            {choice.title}
+                          </span>
+                          <span className="mt-2 block text-sm text-muted-foreground">{choice.description}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </CardContent>
+              </Card>
+            )}
+
             <Card>
               <CardContent className="p-5">
                 <h2 className="text-xl font-semibold text-slate-950">Seus dados</h2>
@@ -454,6 +522,7 @@ export function PublicBookingClient({ slug }: { slug: string }) {
                   <p><strong>Serviço:</strong> {data.services.find((item) => item.id === serviceId)?.name || "-"}</p>
                   <p><strong>Profissional:</strong> {data.professionals.find((item) => item.id === effectiveProfessionalId)?.name || "-"}</p>
                   <p><strong>Data e horário:</strong> {date} {time && `às ${time}`}</p>
+                  <p><strong>Formato:</strong> {selectedAttendanceChoice?.title || "-"}</p>
                 </div>
               </CardContent>
             </Card>

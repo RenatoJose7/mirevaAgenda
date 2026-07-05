@@ -14,6 +14,8 @@ const schema = z.object({
   customerName: z.string().min(2).max(120),
   customerWhatsapp: z.string().min(8).max(40).refine(isValidBrazilianWhatsapp),
   customerEmail: z.string().email().optional().or(z.literal("")),
+  attendanceFormat: z.enum(["in_person", "online"]).optional().nullable(),
+  attendanceLocationId: z.string().uuid().optional().nullable(),
 });
 
 export async function POST(request: Request) {
@@ -45,6 +47,8 @@ export async function POST(request: Request) {
     customerName: parsed.data.customerName,
     customerWhatsapp: parsed.data.customerWhatsapp,
     customerEmail: parsed.data.customerEmail || null,
+    attendanceFormat: parsed.data.attendanceFormat ?? null,
+    attendanceLocationId: parsed.data.attendanceLocationId ?? null,
   });
 
   if (!result.ok) {

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { CalendarCheck, CalendarX, Clock, Phone, Save, Search, Settings2, ShieldAlert, TimerReset, Unlock } from "lucide-react";
+import { CalendarCheck, CalendarX, Clock, MapPin, Phone, Save, Search, Settings2, ShieldAlert, TimerReset, Unlock, Video } from "lucide-react";
 import { AuthNotice } from "@/components/auth-notice";
 import { AdminShell } from "@/components/admin-shell";
 import { StatusBadge } from "@/components/status-badge";
@@ -12,6 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import type {
+  AttendanceLocationRecord,
   AvailabilitySlot,
   AppointmentRecord,
   BookingSettingsRecord,
@@ -23,6 +24,7 @@ import type {
   ServiceRecord,
   WorkingHourRecord,
 } from "@/lib/business/types";
+import { buildAttendanceChoices } from "@/lib/attendance-options";
 import { formatWhatsappInput, normalizeWhatsapp } from "@/lib/appointments/format";
 import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
@@ -52,6 +54,8 @@ type SettingsDraft = {
   slot_step_minutes: number;
   preferred_weekday: number | null;
   priority_mode: "none" | "preferred_day_first";
+  attendance_mode: "in_person" | "online" | "hybrid";
+  online_meeting_note: string;
   cancellation_notice_minutes: number;
   reschedule_notice_minutes: number;
 };
@@ -63,12 +67,15 @@ const defaultSettings: SettingsDraft = {
   slot_step_minutes: 15,
   preferred_weekday: null,
   priority_mode: "none",
+  attendance_mode: "in_person",
+  online_meeting_note: "",
   cancellation_notice_minutes: 1440,
   reschedule_notice_minutes: 1440,
 };
 
 type FriendlyTimeUnit = "minutes" | "hours";
 type AgendaDisplayMode = "list" | "time-grid";
+type AttendanceFilter = "all" | "in_person" | "online" | `location:${string}`;
 const agendaDisplayStorageKey = "mireva-agenda-display-mode";
 const agendaGridHourHeight = 72;
 
@@ -147,6 +154,34 @@ function formatDateTime(value: string | null) {
     dateStyle: "short",
     timeStyle: "short",
   }).format(date);
+}
+
+function getAttendanceSummary(appointment: AppointmentRecord) {
+  if (appointment.attendance_format === "online") {
+    return {
+      icon: Video,
+      label: "Online",
+      detail: appointment.attendance_online_note || "Informações de acesso serão enviadas pelo profissional.",
+    };
+  }
+
+  return {
+    icon: MapPin,
+    label: appointment.attendance_location_name || "Presencial",
+    detail: appointment.attendance_location_address || "Local a confirmar.",
+  };
+}
+
+function appointmentMatchesAttendanceFilter(appointment: AppointmentRecord, filter: AttendanceFilter) {
+  if (filter === "all") {
+    return true;
+  }
+
+  if (filter === "in_person" || filter === "online") {
+    return appointment.attendance_format === filter;
+  }
+
+  return appointment.attendance_location_id === filter.replace("location:", "");
 }
 
 function getFriendlyTimeInput(totalMinutes: number) {
@@ -296,6 +331,8 @@ function buildSettingsDraft(professionalId: string, settings: BookingSettingsRec
     slot_step_minutes: record.slot_step_minutes,
     preferred_weekday: record.preferred_weekday,
     priority_mode: record.priority_mode ?? "none",
+    attendance_mode: record.attendance_mode ?? "in_person",
+    online_meeting_note: record.online_meeting_note ?? "",
     cancellation_notice_minutes: record.cancellation_notice_minutes ?? 1440,
     reschedule_notice_minutes: record.reschedule_notice_minutes ?? 1440,
   };
@@ -312,6 +349,7 @@ export function AgendaView({
   initialWorkingHours,
   initialBreaks,
   initialSettings,
+  initialAttendanceLocations,
   initialBlocks,
   initialAppointments,
   initialAttendanceControls,
@@ -327,6 +365,7 @@ export function AgendaView({
   initialWorkingHours: WorkingHourRecord[];
   initialBreaks: ProfessionalBreakRecord[];
   initialSettings: BookingSettingsRecord[];
+  initialAttendanceLocations: AttendanceLocationRecord[];
   initialBlocks: ScheduleBlockRecord[];
   initialAppointments: AppointmentRecord[];
   initialAttendanceControls: CustomerAttendanceControlRecord[];
@@ -335,6 +374,7 @@ export function AgendaView({
   const [workingHours, setWorkingHours] = useState(initialWorkingHours);
   const [breaks, setBreaks] = useState(initialBreaks);
   const [settings, setSettings] = useState(initialSettings);
+  const [attendanceLocations, setAttendanceLocations] = useState(initialAttendanceLocations);
   const [blocks, setBlocks] = useState(initialBlocks);
   const [appointments, setAppointments] = useState(initialAppointments);
   const [attendanceControls, setAttendanceControls] = useState(initialAttendanceControls);
@@ -365,7 +405,14 @@ export function AgendaView({
     customerName: "",
     customerWhatsapp: "",
     customerEmail: "",
+    attendanceChoice: "",
   });
+  const [locationDraft, setLocationDraft] = useState({
+    name: "",
+    address: "",
+    notes: "",
+  });
+  const [attendanceFilter, setAttendanceFilter] = useState<AttendanceFilter>("all");
   const [availabilitySlots, setAvailabilitySlots] = useState<AvailabilitySlot[] | null>(null);
   const [availabilityEmptyReason, setAvailabilityEmptyReason] = useState("");
   const [durationMinutes, setDurationMinutes] = useState<number | null>(null);
@@ -391,6 +438,36 @@ export function AgendaView({
     : linkedServices[0]?.id ?? "";
   const professionalBreaks = breaks.filter((item) => item.professional_id === selectedProfessionalId && item.is_active);
   const professionalBlocks = blocks.filter((item) => item.professional_id === selectedProfessionalId && item.is_active);
+  const selectedProfessionalSettings = useMemo(
+    () => settings.find((item) => item.professional_id === selectedProfessionalId) ?? null,
+    [selectedProfessionalId, settings],
+  );
+  const selectedProfessionalLocations = useMemo(
+    () =>
+      attendanceLocations
+        .filter((item) => item.professional_id === selectedProfessionalId)
+        .sort((a, b) => {
+          if (a.is_primary !== b.is_primary) {
+            return a.is_primary ? -1 : 1;
+          }
+
+          return a.sort_order - b.sort_order || a.created_at.localeCompare(b.created_at);
+        }),
+    [attendanceLocations, selectedProfessionalId],
+  );
+  const activeAttendanceLocations = useMemo(
+    () => selectedProfessionalLocations.filter((item) => item.is_active),
+    [selectedProfessionalLocations],
+  );
+  const attendanceChoices = useMemo(
+    () =>
+      buildAttendanceChoices({
+        setting: selectedProfessionalSettings,
+        locations: activeAttendanceLocations,
+        business: { name: businessName },
+      }),
+    [activeAttendanceLocations, businessName, selectedProfessionalSettings],
+  );
   const selectedProfessionalAttendanceControls = useMemo(
     () => attendanceControls.filter((item) => item.professional_id === selectedProfessionalId),
     [attendanceControls, selectedProfessionalId],
@@ -414,6 +491,10 @@ export function AgendaView({
         .sort((a, b) => a.start_time.localeCompare(b.start_time)),
     [agendaDate, appointments, selectedProfessionalId],
   );
+  const filteredDayAppointments = useMemo(
+    () => selectedDayAppointments.filter((appointment) => appointmentMatchesAttendanceFilter(appointment, attendanceFilter)),
+    [attendanceFilter, selectedDayAppointments],
+  );
   const agendaRows = useMemo(() => {
     const rows = new Map<string, AppointmentRecord | null>();
 
@@ -426,12 +507,12 @@ export function AgendaView({
       }
     });
 
-    selectedDayAppointments.forEach((appointment) => {
+    filteredDayAppointments.forEach((appointment) => {
       rows.set(trimTime(appointment.start_time), appointment);
     });
 
     return Array.from(rows.entries()).sort(([a], [b]) => a.localeCompare(b));
-  }, [selectedDayAppointments, selectedDayHours]);
+  }, [filteredDayAppointments, selectedDayHours]);
   const agendaGrid = useMemo(() => {
     const workStarts = selectedDayHours.map((hour) => toMinutes(hour.start_time));
     const workEnds = selectedDayHours.map((hour) => toMinutes(hour.end_time));
@@ -473,6 +554,18 @@ export function AgendaView({
     }
   }, []);
 
+  useEffect(() => {
+    if (attendanceChoices.length === 0) {
+      setManualDraft((current) => ({ ...current, attendanceChoice: "" }));
+      return;
+    }
+
+    setManualDraft((current) => {
+      const exists = attendanceChoices.some((choice) => choice.key === current.attendanceChoice);
+      return exists ? current : { ...current, attendanceChoice: attendanceChoices[0].key };
+    });
+  }, [attendanceChoices]);
+
   function updateAgendaDisplayMode(mode: AgendaDisplayMode) {
     setAgendaDisplayMode(mode);
     window.localStorage.setItem(agendaDisplayStorageKey, mode);
@@ -480,7 +573,7 @@ export function AgendaView({
 
   async function reloadSchedule() {
     const supabase = createClient();
-    const [hoursResult, breaksResult, settingsResult, blocksResult] = await Promise.all([
+    const [hoursResult, breaksResult, settingsResult, locationsResult, blocksResult] = await Promise.all([
       supabase
         .from("professional_working_hours")
         .select("id,business_id,professional_id,weekday,start_time,end_time,is_active,created_at,updated_at")
@@ -495,8 +588,14 @@ export function AgendaView({
         .order("start_time", { ascending: true }),
       supabase
         .from("professional_booking_settings")
-        .select("id,business_id,professional_id,buffer_minutes,minimum_notice_minutes,booking_window_days,slot_step_minutes,preferred_weekday,priority_mode,cancellation_notice_minutes,reschedule_notice_minutes,created_at,updated_at")
+        .select("id,business_id,professional_id,buffer_minutes,minimum_notice_minutes,booking_window_days,slot_step_minutes,preferred_weekday,priority_mode,attendance_mode,online_meeting_note,cancellation_notice_minutes,reschedule_notice_minutes,created_at,updated_at")
         .eq("business_id", businessId),
+      supabase
+        .from("professional_attendance_locations")
+        .select("id,business_id,professional_id,name,address,notes,is_active,is_primary,sort_order,created_at,updated_at")
+        .eq("business_id", businessId)
+        .order("sort_order", { ascending: true })
+        .order("created_at", { ascending: true }),
       supabase
         .from("schedule_blocks")
         .select("id,business_id,professional_id,block_date,is_full_day,start_time,end_time,reason,is_active,created_at,updated_at")
@@ -521,6 +620,10 @@ export function AgendaView({
       const nextSettings = (settingsResult.data ?? []) as BookingSettingsRecord[];
       setSettings(nextSettings);
       setSettingsDraft(buildSettingsDraft(selectedProfessionalId, nextSettings));
+    }
+
+    if (!locationsResult.error) {
+      setAttendanceLocations((locationsResult.data ?? []) as AttendanceLocationRecord[]);
     }
 
     if (!blocksResult.error) {
@@ -578,6 +681,10 @@ export function AgendaView({
     const normalizedSettingsDraft = {
       ...settingsDraft,
       preferred_weekday: settingsDraft.priority_mode === "preferred_day_first" ? settingsDraft.preferred_weekday ?? 1 : null,
+      online_meeting_note:
+        settingsDraft.attendance_mode === "online" || settingsDraft.attendance_mode === "hybrid"
+          ? settingsDraft.online_meeting_note.trim() || null
+          : null,
     };
     const { error } = await supabase.from("professional_booking_settings").upsert(
       {
@@ -597,6 +704,101 @@ export function AgendaView({
     await reloadSchedule();
     setMessage({ type: "success", text: "Regras de disponibilidade salvas." });
     setIsSaving(false);
+  }
+
+  async function addAttendanceLocation() {
+    if (!selectedProfessionalId || locationDraft.name.trim().length < 2) {
+      setMessage({ type: "error", text: "Informe o nome do local de atendimento." });
+      return;
+    }
+
+    setIsSaving(true);
+    setMessage(null);
+    const supabase = createClient();
+    const shouldBePrimary = activeAttendanceLocations.length === 0;
+    const { error } = await supabase.from("professional_attendance_locations").insert({
+      business_id: businessId,
+      professional_id: selectedProfessionalId,
+      name: locationDraft.name.trim(),
+      address: locationDraft.address.trim() || null,
+      notes: locationDraft.notes.trim() || null,
+      is_active: true,
+      is_primary: shouldBePrimary,
+      sort_order: selectedProfessionalLocations.length,
+    });
+
+    if (error) {
+      setMessage({ type: "error", text: "Não foi possível criar o local de atendimento." });
+      setIsSaving(false);
+      return;
+    }
+
+    setLocationDraft({ name: "", address: "", notes: "" });
+    await reloadSchedule();
+    setMessage({ type: "success", text: "Local de atendimento criado." });
+    setIsSaving(false);
+  }
+
+  async function deactivateAttendanceLocation(id: string) {
+    const supabase = createClient();
+    const { error } = await supabase
+      .from("professional_attendance_locations")
+      .update({ is_active: false, is_primary: false })
+      .eq("id", id)
+      .eq("business_id", businessId);
+
+    if (error) {
+      setMessage({ type: "error", text: "Não foi possível desativar o local." });
+      return;
+    }
+
+    await reloadSchedule();
+    setMessage({ type: "success", text: "Local desativado." });
+  }
+
+  async function activateAttendanceLocation(id: string) {
+    const supabase = createClient();
+    const { error } = await supabase
+      .from("professional_attendance_locations")
+      .update({ is_active: true })
+      .eq("id", id)
+      .eq("business_id", businessId);
+
+    if (error) {
+      setMessage({ type: "error", text: "Não foi possível reativar o local." });
+      return;
+    }
+
+    await reloadSchedule();
+    setMessage({ type: "success", text: "Local reativado." });
+  }
+
+  async function markAttendanceLocationAsPrimary(id: string) {
+    const supabase = createClient();
+    const resetResult = await supabase
+      .from("professional_attendance_locations")
+      .update({ is_primary: false })
+      .eq("business_id", businessId)
+      .eq("professional_id", selectedProfessionalId);
+
+    if (resetResult.error) {
+      setMessage({ type: "error", text: "Não foi possível alterar o local principal." });
+      return;
+    }
+
+    const { error } = await supabase
+      .from("professional_attendance_locations")
+      .update({ is_primary: true, is_active: true })
+      .eq("id", id)
+      .eq("business_id", businessId);
+
+    if (error) {
+      setMessage({ type: "error", text: "Não foi possível alterar o local principal." });
+      return;
+    }
+
+    await reloadSchedule();
+    setMessage({ type: "success", text: "Local principal atualizado." });
   }
 
   async function addBreak() {
@@ -728,6 +930,14 @@ export function AgendaView({
       return;
     }
 
+    const selectedAttendanceChoice =
+      attendanceChoices.find((choice) => choice.key === manualDraft.attendanceChoice) ?? attendanceChoices[0] ?? null;
+
+    if (!selectedAttendanceChoice) {
+      setMessage({ type: "error", text: "Configure ou selecione o formato do atendimento." });
+      return;
+    }
+
     const response = await fetch("/api/appointments", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -739,6 +949,8 @@ export function AgendaView({
         customerName: manualDraft.customerName,
         customerWhatsapp: manualDraft.customerWhatsapp,
         customerEmail: manualDraft.customerEmail,
+        attendanceFormat: selectedAttendanceChoice.format,
+        attendanceLocationId: selectedAttendanceChoice.locationId,
       }),
     });
     const payload = await response.json();
@@ -750,7 +962,14 @@ export function AgendaView({
 
     setAppointments((current) => [payload.appointment, ...current]);
     setAgendaDate(payload.appointment.appointment_date);
-    setManualDraft({ date: todayInputValue(), time: "", customerName: "", customerWhatsapp: "", customerEmail: "" });
+    setManualDraft({
+      date: todayInputValue(),
+      time: "",
+      customerName: "",
+      customerWhatsapp: "",
+      customerEmail: "",
+      attendanceChoice: attendanceChoices[0]?.key ?? "",
+    });
     setMessage({ type: "success", text: "Agendamento manual criado." });
   }
 
@@ -840,6 +1059,7 @@ export function AgendaView({
                   setSelectedServiceId("");
                   setAvailabilitySlots(null);
                   setAvailabilityEmptyReason("");
+                  setAttendanceFilter("all");
                   setViewMode("agenda");
                 }}
               >
@@ -909,6 +1129,35 @@ export function AgendaView({
                     </div>
                   </CardHeader>
                   <CardContent className="space-y-4">
+                    <div className="flex flex-wrap gap-2">
+                      {([
+                        ["all", "Todos"],
+                        ["in_person", "Presencial"],
+                        ["online", "Online"],
+                      ] as const).map(([value, label]) => (
+                        <Button
+                          key={value}
+                          type="button"
+                          size="sm"
+                          variant={attendanceFilter === value ? "default" : "outline"}
+                          onClick={() => setAttendanceFilter(value)}
+                        >
+                          {label}
+                        </Button>
+                      ))}
+                      {selectedProfessionalLocations.map((location) => (
+                        <Button
+                          key={location.id}
+                          type="button"
+                          size="sm"
+                          variant={attendanceFilter === `location:${location.id}` ? "default" : "outline"}
+                          onClick={() => setAttendanceFilter(`location:${location.id}`)}
+                        >
+                          <MapPin className="size-3" />
+                          {location.name}{!location.is_active ? " (inativo)" : ""}
+                        </Button>
+                      ))}
+                    </div>
                     {selectedDayHours.length === 0 ? (
                       <div className="rounded-lg border border-dashed bg-secondary p-5">
                         <h2 className="font-semibold text-slate-950">Configure sua disponibilidade para comecar a receber agendamentos.</h2>
@@ -928,6 +1177,8 @@ export function AgendaView({
                           const attendanceControl = appointment
                             ? getAttendanceControlForAppointment(appointment, attendanceControls)
                             : null;
+                          const attendanceSummary = appointment ? getAttendanceSummary(appointment) : null;
+                          const AttendanceIcon = attendanceSummary?.icon;
                           return (
                             <div key={`${time}-${appointment?.id ?? "free"}`} className="grid gap-3 rounded-lg border bg-white p-3 sm:grid-cols-[5rem_1fr] sm:items-center">
                               <span className="text-sm font-semibold text-primary">{time}</span>
@@ -943,6 +1194,15 @@ export function AgendaView({
                                     <p className="text-sm opacity-75">
                                       {appointment.customer_name} até {trimTime(appointment.end_time)}
                                     </p>
+                                    {attendanceSummary && AttendanceIcon && (
+                                      <p className="flex items-start gap-1 text-xs opacity-80">
+                                        <AttendanceIcon className="mt-0.5 size-3 shrink-0" />
+                                        <span>
+                                          <span className="font-semibold">{attendanceSummary.label}</span>
+                                          {attendanceSummary.detail ? ` - ${attendanceSummary.detail}` : ""}
+                                        </span>
+                                      </p>
+                                    )}
                                     {attendanceControl && attendanceControl.no_show_count >= 2 && (
                                       <p className="inline-flex w-fit items-center gap-1 rounded-md bg-amber-100 px-2 py-1 text-xs font-semibold text-amber-900">
                                         <ShieldAlert className="size-3" />
@@ -1016,16 +1276,18 @@ export function AgendaView({
                                   }}
                                 />
                               ))}
-                              {selectedDayAppointments.length === 0 && (
+                              {filteredDayAppointments.length === 0 && (
                                 <div className="absolute inset-0 grid place-items-center text-sm text-muted-foreground">
                                   Nenhum atendimento nesta data.
                                 </div>
                               )}
-                              {selectedDayAppointments.map((appointment) => {
+                              {filteredDayAppointments.map((appointment) => {
                                 const service = initialServices.find((item) => item.id === appointment.service_id);
                                 const customerPhone = formatCustomerPhone(appointment.customer_whatsapp);
                                 const whatsappHref = getWhatsappHref(appointment.customer_whatsapp);
                                 const attendanceControl = getAttendanceControlForAppointment(appointment, attendanceControls);
+                                const attendanceSummary = getAttendanceSummary(appointment);
+                                const AttendanceIcon = attendanceSummary.icon;
                                 const start = toMinutes(appointment.start_time);
                                 const end = toMinutes(appointment.end_time);
                                 const top = ((start - agendaGrid.start) / 60) * agendaGridHourHeight;
@@ -1044,6 +1306,10 @@ export function AgendaView({
                                       <div className="min-w-0">
                                         <p className="truncate text-sm font-semibold">{service?.name ?? "Serviço"}</p>
                                         <p className="truncate text-xs opacity-75">{appointment.customer_name}</p>
+                                        <p className="mt-0.5 flex items-center gap-1 truncate text-xs opacity-80">
+                                          <AttendanceIcon className="size-3" />
+                                          {attendanceSummary.label}
+                                        </p>
                                         {height >= 76 && (
                                           whatsappHref ? (
                                             <a
@@ -1131,6 +1397,28 @@ export function AgendaView({
                         value={manualDraft.customerEmail}
                         onChange={(event) => setManualDraft((current) => ({ ...current, customerEmail: event.target.value }))}
                       />
+                      <div className="space-y-2">
+                        <Label>Formato/local</Label>
+                        {attendanceChoices.length <= 1 ? (
+                          <div className="rounded-lg border bg-secondary px-3 py-2 text-sm text-muted-foreground">
+                            {attendanceChoices[0]?.title ?? "Configure o formato do atendimento"}
+                          </div>
+                        ) : (
+                          <select
+                            className="h-9 w-full rounded-lg border bg-white px-3 text-sm"
+                            value={manualDraft.attendanceChoice}
+                            onChange={(event) =>
+                              setManualDraft((current) => ({ ...current, attendanceChoice: event.target.value }))
+                            }
+                          >
+                            {attendanceChoices.map((choice) => (
+                              <option key={choice.key} value={choice.key}>
+                                {choice.title}
+                              </option>
+                            ))}
+                          </select>
+                        )}
+                      </div>
                       <Button className="w-full" onClick={createManualAppointment} disabled={!selectedServiceId || !manualDraft.time}>
                         Criar agendamento
                       </Button>
@@ -1402,6 +1690,145 @@ export function AgendaView({
                         Salvar configurações
                       </Button>
                     </div>
+                  </CardContent>
+                </Card>
+
+                <Card>
+                  <CardHeader>
+                    <CardTitle className="flex items-center gap-2">
+                      <MapPin className="size-5 text-primary" />
+                      Locais e formatos de atendimento
+                    </CardTitle>
+                    <p className="text-sm text-muted-foreground">
+                      A agenda continua única; o formato e o local são definidos em cada agendamento.
+                    </p>
+                  </CardHeader>
+                  <CardContent className="space-y-6">
+                    <div className="grid gap-3 sm:grid-cols-3">
+                      {([
+                        ["in_person", "Presencial", "Atendimentos em locais físicos."],
+                        ["online", "Online", "Atendimentos com instruções online."],
+                        ["hybrid", "Presencial e online", "O cliente escolhe uma opção."],
+                      ] as const).map(([value, title, description]) => (
+                        <button
+                          key={value}
+                          type="button"
+                          onClick={() =>
+                            setSettingsDraft((current) => ({
+                              ...current,
+                              attendance_mode: value,
+                            }))
+                          }
+                          className={cn(
+                            "rounded-lg border bg-white p-4 text-left transition hover:border-primary/40",
+                            settingsDraft.attendance_mode === value && "border-primary bg-secondary ring-2 ring-primary/10",
+                          )}
+                        >
+                          <span className="font-semibold text-slate-950">{title}</span>
+                          <span className="mt-1 block text-sm text-muted-foreground">{description}</span>
+                        </button>
+                      ))}
+                    </div>
+
+                    {(settingsDraft.attendance_mode === "online" || settingsDraft.attendance_mode === "hybrid") && (
+                      <div className="space-y-2">
+                        <Label>Observação para atendimento online</Label>
+                        <Textarea
+                          value={settingsDraft.online_meeting_note}
+                          placeholder={`Ex: ${businessName} vai enviar o link antes da reunião.`}
+                          onChange={(event) =>
+                            setSettingsDraft((current) => ({
+                              ...current,
+                              online_meeting_note: event.target.value,
+                            }))
+                          }
+                        />
+                      </div>
+                    )}
+
+                    {(settingsDraft.attendance_mode === "in_person" || settingsDraft.attendance_mode === "hybrid") && (
+                      <div className="space-y-4 border-t pt-5">
+                        <div>
+                          <h3 className="font-semibold text-slate-950">Locais presenciais</h3>
+                          <p className="text-sm text-muted-foreground">
+                            Locais inativos ficam ocultos na tela pública, mas continuam no histórico de agendamentos.
+                          </p>
+                        </div>
+                        <div className="grid gap-3 lg:grid-cols-[1fr_1fr_1fr_auto] lg:items-end">
+                          <div className="space-y-2">
+                            <Label>Nome do local</Label>
+                            <Input
+                              value={locationDraft.name}
+                              placeholder="Clínica Centro"
+                              onChange={(event) => setLocationDraft((current) => ({ ...current, name: event.target.value }))}
+                            />
+                          </div>
+                          <div className="space-y-2">
+                            <Label>Endereço opcional</Label>
+                            <Input
+                              value={locationDraft.address}
+                              placeholder="Rua, número, bairro"
+                              onChange={(event) => setLocationDraft((current) => ({ ...current, address: event.target.value }))}
+                            />
+                          </div>
+                          <div className="space-y-2">
+                            <Label>Observação opcional</Label>
+                            <Input
+                              value={locationDraft.notes}
+                              placeholder="Ex: sala 2"
+                              onChange={(event) => setLocationDraft((current) => ({ ...current, notes: event.target.value }))}
+                            />
+                          </div>
+                          <Button type="button" onClick={addAttendanceLocation} disabled={isSaving}>
+                            Adicionar
+                          </Button>
+                        </div>
+                        <div className="space-y-2">
+                          {selectedProfessionalLocations.length === 0 ? (
+                            <p className="rounded-lg bg-secondary p-3 text-sm text-muted-foreground">
+                              Nenhum local cadastrado. O sistema usará o endereço do estabelecimento como fallback.
+                            </p>
+                          ) : (
+                            selectedProfessionalLocations.map((location) => (
+                              <div key={location.id} className={cn("rounded-lg border bg-white p-3", !location.is_active && "opacity-60")}>
+                                <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                                  <div>
+                                    <div className="flex flex-wrap items-center gap-2">
+                                      <p className="font-semibold text-slate-950">{location.name}</p>
+                                      {location.is_primary && <Badge variant="secondary">Principal</Badge>}
+                                      {!location.is_active && <Badge variant="outline">Inativo</Badge>}
+                                    </div>
+                                    {location.address && <p className="mt-1 text-sm text-muted-foreground">{location.address}</p>}
+                                    {location.notes && <p className="mt-1 text-xs text-muted-foreground">{location.notes}</p>}
+                                  </div>
+                                  <div className="flex flex-wrap gap-2">
+                                    {location.is_active && !location.is_primary && (
+                                      <Button type="button" variant="outline" onClick={() => markAttendanceLocationAsPrimary(location.id)}>
+                                        Marcar principal
+                                      </Button>
+                                    )}
+                                    {location.is_active ? (
+                                      <Button type="button" variant="ghost" onClick={() => deactivateAttendanceLocation(location.id)}>
+                                        Desativar
+                                      </Button>
+                                    ) : (
+                                      <Button type="button" variant="outline" onClick={() => activateAttendanceLocation(location.id)}>
+                                        Reativar
+                                      </Button>
+                                    )}
+                                  </div>
+                                </div>
+                              </div>
+                            ))
+                          )}
+                        </div>
+                      </div>
+                    )}
+
+                    <Button type="button" onClick={saveSettings} disabled={isSaving}>
+                      <Save className="size-4" />
+                      Salvar formato
+                    </Button>
                   </CardContent>
                 </Card>
 

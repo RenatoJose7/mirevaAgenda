@@ -1,5 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import type {
+  AttendanceLocationRecord,
   AppointmentRecord,
   BusinessSubscriptionRecord,
   BookingSettingsRecord,
@@ -128,7 +129,7 @@ export async function getBookingSettingsForBusiness(businessId: string) {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("professional_booking_settings")
-    .select("id,business_id,professional_id,buffer_minutes,minimum_notice_minutes,booking_window_days,slot_step_minutes,preferred_weekday,priority_mode,cancellation_notice_minutes,reschedule_notice_minutes,created_at,updated_at")
+    .select("id,business_id,professional_id,buffer_minutes,minimum_notice_minutes,booking_window_days,slot_step_minutes,preferred_weekday,priority_mode,attendance_mode,online_meeting_note,cancellation_notice_minutes,reschedule_notice_minutes,created_at,updated_at")
     .eq("business_id", businessId);
 
   if (error) {
@@ -136,6 +137,22 @@ export async function getBookingSettingsForBusiness(businessId: string) {
   }
 
   return (data ?? []) as BookingSettingsRecord[];
+}
+
+export async function getAttendanceLocationsForBusiness(businessId: string) {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("professional_attendance_locations")
+    .select("id,business_id,professional_id,name,address,notes,is_active,is_primary,sort_order,created_at,updated_at")
+    .eq("business_id", businessId)
+    .order("sort_order", { ascending: true })
+    .order("created_at", { ascending: true });
+
+  if (error) {
+    return [];
+  }
+
+  return (data ?? []) as AttendanceLocationRecord[];
 }
 
 export async function getFutureScheduleBlocksForBusiness(businessId: string) {
@@ -164,7 +181,7 @@ export async function getAppointmentsForBusiness(
   const supabase = await createClient();
   let query = supabase
     .from("appointments")
-    .select("id,business_id,customer_id,professional_id,service_id,professional_service_id,customer_name,customer_whatsapp,customer_email,customer_note,internal_note,appointment_date,start_time,end_time,status,source,notes,cancel_token,reschedule_token,cancelled_at,created_at,updated_at")
+    .select("id,business_id,customer_id,professional_id,service_id,professional_service_id,customer_name,customer_whatsapp,customer_email,customer_note,internal_note,appointment_date,start_time,end_time,status,source,attendance_format,attendance_location_id,attendance_location_name,attendance_location_address,attendance_online_note,notes,cancel_token,reschedule_token,cancelled_at,created_at,updated_at")
     .eq("business_id", businessId)
     .order("appointment_date", { ascending: true })
     .order("start_time", { ascending: true });
