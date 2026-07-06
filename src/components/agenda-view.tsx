@@ -11,7 +11,6 @@ import {
   MapPin,
   Phone,
   Plus,
-  RotateCcw,
   Save,
   Search,
   Settings2,
@@ -94,11 +93,27 @@ const defaultSettings: SettingsDraft = {
 type FriendlyTimeUnit = "minutes" | "hours";
 type AgendaDisplayMode = "list" | "time-grid";
 type AttendanceFilter = "all" | "in_person" | "online" | `location:${string}`;
+type SettingsSection = "hours" | "rules" | "locations" | "breaks" | "preview";
+type SavedSection = SettingsSection | "format" | "online" | "location" | "all";
 const agendaDisplayStorageKey = "mireva-agenda-display-mode";
 const agendaGridHourHeight = 72;
 
 function todayInputValue() {
   return new Date().toISOString().slice(0, 10);
+}
+
+function getInitials(value: string) {
+  const parts = value
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2);
+
+  if (parts.length === 0) {
+    return "AG";
+  }
+
+  return parts.map((part) => part[0]?.toUpperCase()).join("");
 }
 
 function formatSavedAt(value: Date | null) {
@@ -429,6 +444,7 @@ export function AgendaView({
     reason: "",
   });
   const [viewMode, setViewMode] = useState<"agenda" | "settings">("agenda");
+  const [settingsSection, setSettingsSection] = useState<SettingsSection>("locations");
   const [agendaDisplayMode, setAgendaDisplayMode] = useState<AgendaDisplayMode>("list");
   const [unavailabilityMode, setUnavailabilityMode] = useState<"breaks" | "blocks">("breaks");
   const [agendaDate, setAgendaDate] = useState(todayInputValue());
@@ -454,6 +470,7 @@ export function AgendaView({
   const [isSaving, setIsSaving] = useState(false);
   const [isTesting, setIsTesting] = useState(false);
   const [lastSavedAt, setLastSavedAt] = useState<Date | null>(null);
+  const [lastSavedSection, setLastSavedSection] = useState<SavedSection | null>(null);
   const [message, setMessage] = useState<{ type: "error" | "success"; text: string } | null>(null);
 
   const activeProfessionals = useMemo(
@@ -752,11 +769,12 @@ export function AgendaView({
 
     await reloadSchedule();
     setLastSavedAt(new Date());
+    setLastSavedSection("hours");
     setMessage({ type: "success", text: "Alterações salvas com sucesso." });
     setIsSaving(false);
   }
 
-  async function saveSettings() {
+  async function saveSettings(section: SavedSection = "rules") {
     if (!selectedProfessionalId) {
       return;
     }
@@ -773,37 +791,25 @@ export function AgendaView({
 
     await reloadSchedule();
     setLastSavedAt(new Date());
+    setLastSavedSection(section);
     setMessage({ type: "success", text: "Alterações salvas com sucesso." });
     setIsSaving(false);
   }
 
-  async function saveAllProfessionalChanges() {
-    if (!selectedProfessionalId || !hasUnsavedChanges) {
-      return;
+  function SectionSaveFeedback({ sections }: { sections: SavedSection[] }) {
+    if (!lastSavedAt || !lastSavedSection || (lastSavedSection !== "all" && !sections.includes(lastSavedSection))) {
+      return null;
     }
 
-    setIsSaving(true);
-    setMessage(null);
-    const workingHoursError = hasWorkingHoursChanges ? await persistWorkingHoursDraft() : null;
-    const settingsError = hasSettingsChanges ? await persistSettingsDraft() : null;
-    const error = workingHoursError ?? settingsError;
-
-    if (error) {
-      setMessage({ type: "error", text: error });
-      setIsSaving(false);
-      return;
-    }
-
-    await reloadSchedule();
-    setLastSavedAt(new Date());
-    setMessage({ type: "success", text: "Alterações salvas com sucesso." });
-    setIsSaving(false);
-  }
-
-  function discardProfessionalChanges() {
-    setWorkdayDraft(workdayBaseline);
-    setSettingsDraft(settingsBaseline);
-    setMessage(null);
+    return (
+      <div className="flex items-center gap-3 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-950">
+        <CheckCircle2 className="size-4 shrink-0" />
+        <div>
+          <p className="font-semibold">Alterações salvas com sucesso.</p>
+          <p className="text-emerald-800">Última atualização: {formatSavedAt(lastSavedAt)}.</p>
+        </div>
+      </div>
+    );
   }
 
   async function addAttendanceLocation() {
@@ -836,6 +842,8 @@ export function AgendaView({
     setLocationDraft({ name: "", address: "", notes: "" });
     setIsLocationFormOpen(false);
     await reloadSchedule();
+    setLastSavedAt(new Date());
+    setLastSavedSection("location");
     setMessage({ type: "success", text: "Local de atendimento criado." });
     setIsSaving(false);
   }
@@ -1150,65 +1158,96 @@ export function AgendaView({
         {message && <AuthNotice type={message.type} message={message.text} />}
 
         <Card>
-          <CardContent className="space-y-5 p-5">
-            <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
-              <div className="space-y-1">
-                <p className="text-xs font-semibold uppercase tracking-[0.16em] text-primary">Agenda individual</p>
-                <h2 className="text-2xl font-semibold text-slate-950">
-                  Configurando agenda de {selectedProfessional?.name ?? "profissional"}
-                </h2>
-                <p className="text-sm text-muted-foreground">
-                  Horários, pausas, locais e regras abaixo valem apenas para este profissional.
-                </p>
+          <CardContent className="p-5">
+            <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
+              <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
+                <div className="relative flex size-20 shrink-0 items-center justify-center rounded-full bg-teal-50 text-2xl font-semibold text-teal-700">
+                  {getInitials(selectedProfessional?.name ?? businessName)}
+                  <span className="absolute -bottom-1 -right-1 flex size-8 items-center justify-center rounded-full border bg-white text-slate-600 shadow-sm">
+                    <CalendarCheck className="size-4" />
+                  </span>
+                </div>
+                <div className="space-y-3">
+                  <div className="space-y-1">
+                    <h2 className="text-2xl font-semibold text-slate-950">
+                      Configurando agenda de {selectedProfessional?.name ?? "profissional"}
+                    </h2>
+                    <p className="text-sm text-muted-foreground">
+                      Horários, pausas, locais e regras abaixo valem apenas para este profissional.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <select
+                      id="professional-select"
+                      aria-label="Trocar profissional"
+                      className="h-9 rounded-lg border bg-white px-3 text-sm font-medium"
+                      value={selectedProfessionalId}
+                      onChange={(event) => {
+                        const professionalId = event.target.value;
+                        setSelectedProfessionalId(professionalId);
+                        setWorkdayDraft(buildWorkdayDraft(professionalId, workingHours));
+                        setSettingsDraft(buildSettingsDraft(professionalId, settings));
+                        setSelectedServiceId("");
+                        setAvailabilitySlots(null);
+                        setAvailabilityEmptyReason("");
+                        setAttendanceFilter("all");
+                        setLastSavedAt(null);
+                        setLastSavedSection(null);
+                        setViewMode("agenda");
+                      }}
+                    >
+                      {activeProfessionals.map((professional) => (
+                        <option key={professional.id} value={professional.id}>
+                          Trocar para {professional.name}
+                        </option>
+                      ))}
+                    </select>
+                    <Button type="button" variant="outline" disabled>
+                      <Copy className="size-4" />
+                      Copiar configurações
+                    </Button>
+                    <Button type="button" variant={viewMode === "agenda" ? "default" : "outline"} onClick={() => setViewMode("agenda")}>
+                      <Clock className="size-4" />
+                      Agenda do dia
+                    </Button>
+                    <Button
+                      type="button"
+                      variant={viewMode === "settings" ? "default" : "outline"}
+                      onClick={() => setViewMode("settings")}
+                    >
+                      <Settings2 className="size-4" />
+                      Configurar agenda
+                    </Button>
+                  </div>
+                </div>
               </div>
-              <Badge variant="secondary" className="w-fit">
-                Configuração por profissional
-              </Badge>
-            </div>
 
-            <div className="grid gap-3 lg:grid-cols-[1fr_auto_auto_auto] lg:items-end">
-              <div className="space-y-2">
-                <Label htmlFor="professional-select">Trocar profissional</Label>
-                <select
-                  id="professional-select"
-                  className="h-9 w-full rounded-lg border bg-white px-3 text-sm"
-                  value={selectedProfessionalId}
-                  onChange={(event) => {
-                    const professionalId = event.target.value;
-                    setSelectedProfessionalId(professionalId);
-                    setWorkdayDraft(buildWorkdayDraft(professionalId, workingHours));
-                    setSettingsDraft(buildSettingsDraft(professionalId, settings));
-                    setSelectedServiceId("");
-                    setAvailabilitySlots(null);
-                    setAvailabilityEmptyReason("");
-                    setAttendanceFilter("all");
-                    setLastSavedAt(null);
-                    setViewMode("agenda");
-                  }}
-                >
-                  {activeProfessionals.map((professional) => (
-                    <option key={professional.id} value={professional.id}>
-                      {professional.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <Button type="button" variant={viewMode === "agenda" ? "default" : "outline"} onClick={() => setViewMode("agenda")}>
-                <Clock className="size-4" />
-                Agenda do dia
-              </Button>
-              <Button
-                type="button"
-                variant={viewMode === "settings" ? "default" : "outline"}
-                onClick={() => setViewMode("settings")}
+              <div
+                className={cn(
+                  "flex min-w-64 items-center gap-3 rounded-xl border p-4 text-sm",
+                  hasUnsavedChanges
+                    ? "border-amber-200 bg-amber-50 text-amber-950"
+                    : lastSavedAt
+                      ? "border-emerald-200 bg-emerald-50 text-emerald-950"
+                      : "border-teal-100 bg-teal-50 text-teal-950",
+                )}
               >
-                <Settings2 className="size-4" />
-                Configurar agenda
-              </Button>
-              <Button type="button" variant="outline" disabled>
-                <Copy className="size-4" />
-                Copiar configurações
-              </Button>
+                {hasUnsavedChanges ? (
+                  <AlertTriangle className="size-8 shrink-0" />
+                ) : (
+                  <CheckCircle2 className="size-8 shrink-0" />
+                )}
+                <div>
+                  <p className="font-semibold">{hasUnsavedChanges ? "Alterações pendentes" : "Alterações salvas"}</p>
+                  <p className={cn("text-xs", hasUnsavedChanges ? "text-amber-800" : "text-emerald-800")}>
+                    {hasUnsavedChanges
+                      ? "Salve para ativar as configurações."
+                      : lastSavedAt
+                        ? `Última atualização: ${formatSavedAt(lastSavedAt)}`
+                        : "Configurações prontas para edição."}
+                  </p>
+                </div>
+              </div>
             </div>
           </CardContent>
         </Card>
@@ -1601,47 +1640,32 @@ export function AgendaView({
 
             {viewMode === "settings" && (
               <div className="space-y-6">
-                <div className="max-w-3xl space-y-1">
-                  <h2 className="text-2xl font-semibold text-slate-950">
-                    Disponibilidade de {selectedProfessional?.name ?? "profissional"}
-                  </h2>
-                  <p className="text-sm text-muted-foreground">
-                    Separe horários, regras, locais e bloqueios deste profissional sem misturar com a operação da agenda do dia.
-                  </p>
+                <div className="grid overflow-hidden rounded-xl border bg-white sm:grid-cols-5">
+                  {([
+                    ["hours", TimerReset, "Horários de atendimento"],
+                    ["rules", ShieldAlert, "Regras gerais"],
+                    ["locations", MapPin, "Locais e formatos"],
+                    ["breaks", CalendarX, "Pausas e bloqueios"],
+                    ["preview", CalendarCheck, "Pré-visualizar horários"],
+                  ] as const).map(([section, Icon, label]) => (
+                    <button
+                      key={section}
+                      type="button"
+                      onClick={() => setSettingsSection(section)}
+                      className={cn(
+                        "flex items-center justify-center gap-2 border-b px-3 py-4 text-sm font-medium transition sm:border-b-0 sm:border-r last:sm:border-r-0",
+                        settingsSection === section
+                          ? "bg-teal-50 text-teal-700 shadow-[inset_0_-2px_0_theme(colors.teal.600)]"
+                          : "text-slate-700 hover:bg-secondary",
+                      )}
+                    >
+                      <Icon className="size-4" />
+                      {label}
+                    </button>
+                  ))}
                 </div>
 
-                {hasUnsavedChanges && (
-                  <div className="flex flex-col gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950 sm:flex-row sm:items-center sm:justify-between">
-                    <div className="flex items-start gap-3">
-                      <AlertTriangle className="mt-0.5 size-4 shrink-0" />
-                      <div>
-                        <p className="font-semibold">Você tem alterações não salvas</p>
-                        <p className="text-amber-800">Salve ou descarte antes de trocar de contexto.</p>
-                      </div>
-                    </div>
-                    <div className="flex flex-wrap gap-2">
-                      <Button type="button" variant="outline" onClick={discardProfessionalChanges} disabled={isSaving}>
-                        <RotateCcw className="size-4" />
-                        Descartar
-                      </Button>
-                      <Button type="button" onClick={saveAllProfessionalChanges} disabled={isSaving}>
-                        <Save className="size-4" />
-                        Salvar alterações
-                      </Button>
-                    </div>
-                  </div>
-                )}
-
-                {!hasUnsavedChanges && lastSavedAt && (
-                  <div className="flex items-center gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-950">
-                    <CheckCircle2 className="size-4 shrink-0" />
-                    <div>
-                      <p className="font-semibold">Alterações salvas com sucesso.</p>
-                      <p className="text-emerald-800">Última atualização: {formatSavedAt(lastSavedAt)}.</p>
-                    </div>
-                  </div>
-                )}
-
+                {settingsSection === "hours" && (
                 <Card>
                   <CardHeader>
                     <CardTitle className="flex items-center gap-2">
@@ -1704,6 +1728,7 @@ export function AgendaView({
                           </div>
                         ))}
                       </div>
+                      <SectionSaveFeedback sections={["hours"]} />
                       <Button onClick={saveWorkingHours} disabled={isSaving}>
                         <Save className="size-4" />
                         Salvar horários de atendimento
@@ -1711,7 +1736,9 @@ export function AgendaView({
                     </div>
                   </CardContent>
                 </Card>
+                )}
 
+                {settingsSection === "rules" && (
                 <Card>
                   <CardHeader>
                     <CardTitle className="flex items-center gap-2">
@@ -1858,13 +1885,16 @@ export function AgendaView({
                           }
                         />
                       </div>
-                      <Button className="mt-5" onClick={saveSettings} disabled={isSaving}>
+                      <SectionSaveFeedback sections={["rules"]} />
+                      <Button className="mt-5" onClick={() => saveSettings("rules")} disabled={isSaving}>
                         <Save className="size-4" />
                         Salvar configurações
                       </Button>
                   </CardContent>
                 </Card>
+                )}
 
+                {settingsSection === "locations" && (
                 <Card>
                   <CardHeader>
                     <CardTitle className="flex items-center gap-2">
@@ -1882,7 +1912,7 @@ export function AgendaView({
                           <h3 className="font-semibold text-slate-950">Formato de atendimento</h3>
                           <p className="text-sm text-muted-foreground">Escolha quais formatos aparecem para o cliente.</p>
                         </div>
-                        <Button type="button" variant="outline" onClick={saveSettings} disabled={isSaving}>
+                        <Button type="button" variant="outline" onClick={() => saveSettings("format")} disabled={isSaving}>
                           <Save className="size-4" />
                           Salvar formato de atendimento
                         </Button>
@@ -1912,6 +1942,7 @@ export function AgendaView({
                           </button>
                         ))}
                       </div>
+                      <SectionSaveFeedback sections={["format"]} />
                     </section>
 
                     {(settingsDraft.attendance_mode === "online" || settingsDraft.attendance_mode === "hybrid") && (
@@ -1921,7 +1952,7 @@ export function AgendaView({
                             <h3 className="font-semibold text-slate-950">Instruções para atendimento online</h3>
                             <p className="text-sm text-muted-foreground">Esta mensagem aparece no resumo do agendamento online.</p>
                           </div>
-                          <Button type="button" variant="outline" onClick={saveSettings} disabled={isSaving}>
+                          <Button type="button" variant="outline" onClick={() => saveSettings("online")} disabled={isSaving}>
                             <Save className="size-4" />
                             Salvar instruções
                           </Button>
@@ -1939,6 +1970,7 @@ export function AgendaView({
                             }
                           />
                         </div>
+                        <SectionSaveFeedback sections={["online"]} />
                       </section>
                     )}
 
@@ -2029,11 +2061,14 @@ export function AgendaView({
                             </div>
                           </div>
                         )}
+                        <SectionSaveFeedback sections={["location"]} />
                       </section>
                     )}
                   </CardContent>
                 </Card>
+                )}
 
+                {settingsSection === "breaks" && (
                 <Card>
                   <CardHeader>
                     <CardTitle className="flex items-center gap-2">
@@ -2234,7 +2269,9 @@ export function AgendaView({
                     )}
                   </CardContent>
                 </Card>
+                )}
 
+                {settingsSection === "preview" && (
                 <Card>
                   <CardHeader>
                     <CardTitle className="flex items-center gap-2">
@@ -2299,6 +2336,7 @@ export function AgendaView({
                     )}
                   </CardContent>
                 </Card>
+                )}
               </div>
             )}
           </>
