@@ -145,13 +145,13 @@ export function OnboardingForm() {
         });
         setMessage(
           error instanceof Error
-            ? `Não foi possível abrir o checkout: ${error.message}. O estabelecimento não foi ativado; revise os dados e tente novamente.`
-            : "Não foi possível abrir o checkout. O estabelecimento não foi ativado; revise os dados e tente novamente.",
+            ? `${error.message} Seu cadastro ainda não foi ativado; revise os dados e tente novamente.`
+            : "Não foi possível abrir a tela de pagamento. Seu cadastro ainda não foi ativado; revise os dados e tente novamente.",
         );
         setStep("business");
       }
     } catch {
-      setMessage("Não foi possível criar o estabelecimento agora. Confira o Supabase e tente novamente.");
+      setMessage("Não foi possível criar o estabelecimento agora. Revise os dados e tente novamente.");
     } finally {
       setIsSubmitting(false);
     }
@@ -509,7 +509,7 @@ async function createInitialCheckout(planId: PlanId, billingCycle: BillingCycle,
   const payload = (await response.json().catch(() => null)) as { checkoutUrl?: string; error?: string } | null;
 
   if (!response.ok || !payload?.checkoutUrl) {
-    throw new Error(payload?.error ?? "Não foi possível criar o checkout do Asaas.");
+    throw new Error(payload?.error ?? "Não foi possível abrir a tela de pagamento.");
   }
 
   return payload.checkoutUrl;
@@ -525,7 +525,7 @@ function getOnboardingErrorMessage(message: string) {
   const normalized = message.toLowerCase();
 
   if (normalized.includes("tema inválido") || normalized.includes("businesses_theme_key_check")) {
-    return "O tema escolhido ainda não existe no banco. Aplique as migrations mais recentes ou selecione o tema Mireva por enquanto.";
+    return "O tema escolhido não está disponível no momento. Selecione o tema Mireva por enquanto.";
   }
 
   if (normalized.includes("ja possui") || normalized.includes("já possui") || normalized.includes("already")) {
@@ -533,12 +533,12 @@ function getOnboardingErrorMessage(message: string) {
   }
 
   if (normalized.includes("function") || normalized.includes("schema cache") || normalized.includes("create_business_for_current_user")) {
-    return "A migration de onboarding ainda não foi aplicada no Supabase. Aplique as migrations e tente novamente.";
+    return "Não foi possível concluir o cadastro agora. Tente novamente em alguns instantes.";
   }
 
   if (normalized.includes("billing_cycle") || normalized.includes("business_subscriptions_billing_cycle")) {
-    return "A migration de ciclo de cobrança ainda não foi aplicada no Supabase. Aplique as migrations e tente novamente.";
+    return "Não foi possível preparar o plano escolhido agora. Tente novamente em alguns instantes.";
   }
 
-  return `Não foi possível criar o estabelecimento: ${message}`;
+  return "Não foi possível criar o estabelecimento. Revise os dados e tente novamente.";
 }

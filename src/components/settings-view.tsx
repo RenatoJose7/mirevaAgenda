@@ -241,7 +241,7 @@ export function SettingsView({ business, currentPlanId }: { business: AppBusines
       });
       setMessage({ type: "success", text: "Configurações salvas com sucesso." });
     } catch {
-      setMessage({ type: "error", text: "Supabase não configurado ou sessão expirada." });
+      setMessage({ type: "error", text: "Sua sessão expirou ou não foi possível salvar agora. Entre novamente e tente outra vez." });
     } finally {
       setIsSubmitting(false);
     }

@@ -61,7 +61,7 @@ export async function DELETE(request: NextRequest) {
   const { error: deleteUserError } = await admin.auth.admin.deleteUser(user.id, false);
 
   if (deleteUserError) {
-    return NextResponse.json({ error: "Não foi possível apagar o usuário do Supabase Auth." }, { status: 500 });
+    return NextResponse.json({ error: "Não foi possível apagar a conta agora. Tente novamente em alguns instantes." }, { status: 500 });
   }
 
   const response = NextResponse.json({ ok: true });

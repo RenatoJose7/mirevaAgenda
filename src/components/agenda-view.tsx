@@ -1992,7 +1992,7 @@ export function AgendaView({
                         <div className="grid gap-3 md:grid-cols-2">
                           {selectedProfessionalLocations.length === 0 ? (
                             <p className="rounded-lg bg-secondary p-3 text-sm text-muted-foreground md:col-span-2">
-                              Nenhum local cadastrado. O sistema usará o endereço do estabelecimento como fallback.
+                              Nenhum local cadastrado. Se o atendimento for presencial, o endereço do estabelecimento será usado.
                             </p>
                           ) : (
                             selectedProfessionalLocations.map((location) => (

@@ -54,7 +54,7 @@ export async function POST(request: Request) {
   });
 
   if (uploadError) {
-    return NextResponse.json({ error: "Não foi possível enviar a imagem. Verifique se a migration de Storage foi aplicada." }, { status: 400 });
+    return NextResponse.json({ error: "Não foi possível enviar a imagem agora. Tente novamente em alguns instantes." }, { status: 400 });
   }
 
   const { data: publicUrlData } = supabase.storage.from(bucketName).getPublicUrl(path);

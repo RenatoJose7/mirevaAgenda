@@ -53,7 +53,7 @@ function getContent(status: PaymentStatus, businessName: string) {
   if (status === "sucesso") {
     return {
       title: "Pagamento confirmado",
-      description: `Bem-vindo(a), ${businessName}. Assim que o webhook do Asaas concluir a baixa, sua assinatura fica ativa no sistema.`,
+      description: `Bem-vindo(a), ${businessName}. Recebemos a confirmação inicial e seu plano ficará ativo automaticamente em alguns instantes.`,
       icon: <CheckCircle2 className="size-5" />,
       iconClass: "bg-emerald-50 text-emerald-700",
     };
@@ -62,15 +62,15 @@ function getContent(status: PaymentStatus, businessName: string) {
   if (status === "cancelado") {
     return {
       title: "Pagamento cancelado",
-      description: "O checkout foi cancelado. Você pode continuar usando o painel e tentar novamente pela tela de Assinatura.",
+      description: "O pagamento foi cancelado. Você pode continuar usando o painel e tentar novamente pela tela de Assinatura.",
       icon: <XCircle className="size-5" />,
       iconClass: "bg-rose-50 text-rose-700",
     };
   }
 
   return {
-    title: "Checkout expirado",
-    description: "O tempo do checkout acabou. Abra uma nova tentativa pela tela de Assinatura quando quiser continuar.",
+    title: "Pagamento expirado",
+    description: "O tempo para concluir o pagamento acabou. Abra uma nova tentativa pela tela de Assinatura quando quiser continuar.",
     icon: <Clock3 className="size-5" />,
     iconClass: "bg-amber-50 text-amber-700",
   };

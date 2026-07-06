@@ -138,7 +138,7 @@ export function SubscriptionView({
       } | null;
 
       if (!response.ok || !payload?.checkoutUrl || !payload.subscription) {
-        throw new Error(payload?.error ?? "Não foi possível criar o checkout do Asaas.");
+        throw new Error(payload?.error ?? "Não foi possível abrir a tela de pagamento.");
       }
 
       setSubscription(payload.subscription);
@@ -148,7 +148,7 @@ export function SubscriptionView({
     } catch (error) {
       setMessage({
         type: "error",
-        text: error instanceof Error ? error.message : "Não foi possível criar o checkout do Asaas.",
+        text: error instanceof Error ? error.message : "Não foi possível abrir a tela de pagamento.",
       });
       setBusyPlanId(null);
     }
@@ -208,10 +208,7 @@ export function SubscriptionView({
               {isWaitingAutomaticConfirmation && (
                 <div className="flex gap-3 rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800">
                   <CheckCircle2 className="mt-0.5 size-4 shrink-0" />
-                  <p>
-                    Pagamento confirmado no Asaas. A assinatura será ativada assim que a confirmação automática chegar
-                    ao sistema.
-                  </p>
+                  <p>Pagamento confirmado. Seu plano ficará ativo automaticamente em alguns instantes.</p>
                 </div>
               )}
 
@@ -233,11 +230,11 @@ export function SubscriptionView({
                 <div className="flex flex-col gap-3 rounded-lg border border-primary/20 bg-primary/5 p-4 text-sm text-slate-700 sm:flex-row sm:items-center sm:justify-between">
                   <div className="flex gap-3">
                     <WalletCards className="mt-0.5 size-4 shrink-0 text-primary" />
-                    <p>Checkout Asaas criado. Continue por aqui se o pagamento ainda não foi concluído.</p>
+                    <p>Pagamento iniciado. Continue por aqui se ainda não concluiu.</p>
                   </div>
                   <Button className="w-full sm:w-auto" type="button" onClick={() => void handleCheckout(currentPlanId)}>
                     <ExternalLink className="size-4" />
-                    Continuar no Asaas
+                    Continuar pagamento
                   </Button>
                 </div>
               )}
@@ -274,7 +271,7 @@ export function SubscriptionView({
               description={
                 managedActiveSubscription
                   ? "Alterações em assinatura ativa ficam pendentes para o fim do ciclo."
-                  : "Ao selecionar outro plano, o checkout do Asaas abre automaticamente."
+                  : "Ao selecionar outro plano, a tela de pagamento abre automaticamente."
               }
             />
 
@@ -389,22 +386,22 @@ export function SubscriptionView({
                       {isBusy
                         ? shouldRequestChange
                           ? "Registrando..."
-                          : "Abrindo Asaas..."
+                          : "Abrindo pagamento..."
                         : isPendingRequest
                           ? "Solicitado"
                         : canContinueCheckout
-                          ? "Continuar no Asaas"
+                          ? "Continuar pagamento"
                           : isCurrent
                             ? canRegenerateCheckout
-                              ? "Gerar novo checkout"
+                              ? "Gerar novo pagamento"
                               : isCurrentCycle
                                 ? "Plano atual"
                                 : shouldRequestChange
                                   ? "Solicitar alteração"
-                                  : "Alterar ciclo no Asaas"
+                                  : "Alterar ciclo e pagar"
                             : shouldRequestChange
                               ? "Solicitar alteração"
-                              : "Selecionar e abrir Asaas"}
+                              : "Selecionar e pagar"}
                     </Button>
                   </div>
                 );
@@ -639,16 +636,16 @@ function getPaymentStatusMessage(status: "sucesso" | "cancelado" | "expirado" | 
   if (status === "sucesso") {
     return {
       type: "success" as const,
-      text: "Pagamento confirmado no Asaas. A assinatura será ativada assim que a baixa automática chegar ao sistema.",
+      text: "Pagamento confirmado. Seu plano ficará ativo automaticamente em alguns instantes.",
     };
   }
 
   if (status === "cancelado") {
-    return { type: "error" as const, text: "Checkout cancelado. Escolha um plano ou continue o checkout pendente." };
+    return { type: "error" as const, text: "Pagamento cancelado. Escolha um plano ou continue o pagamento pendente." };
   }
 
   if (status === "expirado") {
-    return { type: "error" as const, text: "O checkout expirou. Escolha o plano novamente para gerar um novo link." };
+    return { type: "error" as const, text: "O tempo para concluir o pagamento acabou. Escolha o plano novamente para gerar um novo link." };
   }
 
   return null;

@@ -170,7 +170,7 @@ export async function DELETE() {
     .maybeSingle();
 
   if (subscription?.provider_checkout_id || subscription?.provider_subscription_id) {
-    return NextResponse.json({ error: "Este estabelecimento já possui um checkout ou assinatura externa." }, { status: 409 });
+    return NextResponse.json({ error: "Este estabelecimento já possui um pagamento ou assinatura em andamento." }, { status: 409 });
   }
 
   const { data: business } = await admin.from("businesses").select("logo_path").eq("id", membership.business_id).maybeSingle();
@@ -263,7 +263,7 @@ function getDatabaseMessage(message?: string) {
   const normalized = message?.toLowerCase() ?? "";
 
   if (normalized.includes("businesses_theme_key_check")) {
-    return "O tema escolhido ainda não existe no banco. Aplique as migrations mais recentes ou selecione o tema Mireva por enquanto.";
+    return "O tema escolhido não está disponível no momento. Selecione o tema Mireva por enquanto.";
   }
 
   if (normalized.includes("booking_confirmation_mode")) {
@@ -277,7 +277,7 @@ function getSubscriptionMessage(message?: string) {
   const normalized = message?.toLowerCase() ?? "";
 
   if (isSchemaCacheError(message) || normalized.includes("business_subscriptions")) {
-    return "A migration de planos ainda n\u00e3o foi aplicada no Supabase. Aplique as migrations e tente novamente.";
+    return "Não foi possível preparar o plano escolhido agora. Tente novamente em alguns instantes.";
   }
 
   if (normalized.includes("plano") || normalized.includes("plan")) {
@@ -289,7 +289,7 @@ function getSubscriptionMessage(message?: string) {
 
 function getSchemaMessage(message?: string) {
   if (isSchemaCacheError(message)) {
-    return "O Supabase ainda não atualizou o cache das tabelas. Aguarde alguns segundos e tente concluir novamente.";
+    return "Não foi possível concluir a configuração agora. Tente novamente em alguns instantes.";
   }
 
   return "Não foi possível verificar o onboarding.";

@@ -89,11 +89,11 @@ export async function POST(request: Request) {
   }
 
   if (cpfCnpj && !isValidCpfCnpj(cpfCnpj)) {
-    return NextResponse.json({ error: "Informe um CPF ou CNPJ válido para abrir o checkout do Asaas." }, { status: 400 });
+    return NextResponse.json({ error: "Informe um CPF ou CNPJ válido para continuar." }, { status: 400 });
   }
 
   if (!cpfCnpj && !typedCurrentSubscription?.provider_customer_id) {
-    return NextResponse.json({ error: "Informe um CPF ou CNPJ válido para abrir o checkout do Asaas." }, { status: 400 });
+    return NextResponse.json({ error: "Informe um CPF ou CNPJ válido para continuar." }, { status: 400 });
   }
 
   const billingCycle = parsed.data.billingCycle ?? typedCurrentSubscription?.billing_cycle ?? "monthly";
@@ -110,7 +110,7 @@ export async function POST(request: Request) {
 
   if (!billingAddress.postalCode) {
     return NextResponse.json(
-      { error: "Informe o CEP no endereço do estabelecimento para abrir o checkout do Asaas." },
+      { error: "Informe o CEP no endereço do estabelecimento para continuar." },
       { status: 400 },
     );
   }
@@ -206,7 +206,7 @@ export async function POST(request: Request) {
       .single();
 
     if (updateError || !subscription) {
-      return NextResponse.json({ error: "Checkout criado, mas não foi possível salvar a assinatura." }, { status: 500 });
+      return NextResponse.json({ error: "Pagamento iniciado, mas não foi possível salvar a assinatura." }, { status: 500 });
     }
 
     return NextResponse.json({ checkoutUrl, subscription });
@@ -218,11 +218,39 @@ export async function POST(request: Request) {
     );
 
     if (error instanceof AsaasApiError) {
-      return NextResponse.json({ error: error.message, code: error.code }, { status: error.status });
+      return NextResponse.json({ error: getFriendlyPaymentError(error), code: error.code }, { status: error.status });
     }
 
-    return NextResponse.json({ error: "Não foi possível criar o checkout do Asaas." }, { status: 500 });
+    return NextResponse.json({ error: "Não foi possível abrir a tela de pagamento agora." }, { status: 500 });
   }
+}
+
+function getFriendlyPaymentError(error: AsaasApiError) {
+  const message = error.message.toLowerCase();
+
+  if (message.includes("phone") || message.includes("mobile") || message.includes("telefone")) {
+    return "Confira o WhatsApp do estabelecimento. Use DDD e número válidos para continuar.";
+  }
+
+  if (message.includes("cpf") || message.includes("cnpj")) {
+    return "Confira o CPF ou CNPJ informado para continuar.";
+  }
+
+  if (
+    message.includes("postal") ||
+    message.includes("cep") ||
+    message.includes("address") ||
+    message.includes("endereço") ||
+    message.includes("endereco")
+  ) {
+    return "Confira o endereço do estabelecimento, principalmente CEP, rua e número.";
+  }
+
+  if (error.code === "missing_api_key") {
+    return "A cobrança ainda não está disponível. Fale com o suporte para ativar os pagamentos.";
+  }
+
+  return "Não foi possível abrir a tela de pagamento agora. Confira os dados do estabelecimento e tente novamente.";
 }
 
 function isManagedActiveSubscription(subscription: BusinessSubscriptionRecord | null) {
@@ -320,7 +348,7 @@ async function getOrCreateAsaasCustomerId(input: {
   }
 
   if (!input.cpfCnpj) {
-    throw new AsaasApiError("Informe um CPF ou CNPJ válido para abrir o checkout do Asaas.", 400, "missing_cpf_cnpj");
+    throw new AsaasApiError("Informe um CPF ou CNPJ válido para continuar.", 400, "missing_cpf_cnpj");
   }
 
   const existingCustomer = await findAsaasCustomerByCpfCnpj(input.cpfCnpj);

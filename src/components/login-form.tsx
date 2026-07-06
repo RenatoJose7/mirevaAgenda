@@ -63,7 +63,7 @@ export function LoginForm() {
 
       window.location.assign(payload?.redirectTo ?? "/dashboard");
     } catch {
-      setMessage("Supabase não configurado. Preencha o .env.local para ativar login real.");
+      setMessage("Não foi possível entrar agora. Tente novamente em alguns instantes.");
     } finally {
       setIsSubmitting(false);
     }
@@ -86,7 +86,7 @@ export function LoginForm() {
         setMessage(translateAuthError(error.message));
       }
     } catch {
-      setMessage("Supabase não configurado. Preencha o .env.local para ativar login com Google.");
+      setMessage("Não foi possível entrar com Google agora. Tente novamente em alguns instantes.");
     } finally {
       setIsSubmitting(false);
     }
@@ -104,7 +104,7 @@ export function LoginForm() {
       <CardContent>
         <div className="mb-4 space-y-3">
           {envError && (
-            <AuthNotice message="Supabase ainda não foi configurado. Preencha as variáveis em .env.local." />
+            <AuthNotice message="O login ainda não está disponível. Tente novamente em alguns instantes." />
           )}
           {oauthError?.startsWith("oauth") && <AuthNotice message={getOauthNotice(oauthError)} />}
           {sessionExpired && <AuthNotice message="Sua sessão expirou. Entre novamente para continuar." />}
@@ -159,11 +159,11 @@ export function LoginForm() {
 
 function getOauthNotice(error: string) {
   if (error === "oauth-redirect") {
-    return "A URL de retorno do Google não está autorizada no Supabase.";
+    return "Não foi possível concluir o login com Google. Tente novamente em alguns instantes.";
   }
 
   if (error === "oauth-provider") {
-    return "O provider Google não está ativo ou está incompleto no Supabase.";
+    return "O login com Google ainda não está disponível. Use e-mail e senha por enquanto.";
   }
 
   if (error === "oauth-codigo") {
@@ -174,5 +174,5 @@ function getOauthNotice(error: string) {
     return "Não foi possível criar a sessão depois do login com Google.";
   }
 
-  return "Não foi possível concluir o login com Google. Verifique o provider e a URL de callback.";
+  return "Não foi possível concluir o login com Google. Tente novamente em alguns instantes.";
 }

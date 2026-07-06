@@ -17,7 +17,7 @@ const schema = z.object({
 
 export async function POST(request: Request) {
   if (!isSupabaseConfigured()) {
-    return NextResponse.json({ error: "Supabase não configurado." }, { status: 500 });
+    return NextResponse.json({ error: "O login não está disponível no momento. Tente novamente em alguns instantes." }, { status: 500 });
   }
 
   const body = await request.json().catch(() => null);
