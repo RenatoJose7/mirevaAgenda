@@ -444,7 +444,7 @@ export function AgendaView({
     reason: "",
   });
   const [viewMode, setViewMode] = useState<"agenda" | "settings">("agenda");
-  const [settingsSection, setSettingsSection] = useState<SettingsSection>("locations");
+  const [settingsSection, setSettingsSection] = useState<SettingsSection>("hours");
   const [agendaDisplayMode, setAgendaDisplayMode] = useState<AgendaDisplayMode>("list");
   const [unavailabilityMode, setUnavailabilityMode] = useState<"breaks" | "blocks">("breaks");
   const [agendaDate, setAgendaDate] = useState(todayInputValue());
