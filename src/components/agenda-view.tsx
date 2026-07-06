@@ -1,7 +1,25 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { CalendarCheck, CalendarX, Clock, MapPin, Phone, Save, Search, Settings2, ShieldAlert, TimerReset, Unlock, Video } from "lucide-react";
+import {
+  AlertTriangle,
+  CalendarCheck,
+  CalendarX,
+  CheckCircle2,
+  Clock,
+  Copy,
+  MapPin,
+  Phone,
+  Plus,
+  RotateCcw,
+  Save,
+  Search,
+  Settings2,
+  ShieldAlert,
+  TimerReset,
+  Unlock,
+  Video,
+} from "lucide-react";
 import { AuthNotice } from "@/components/auth-notice";
 import { AdminShell } from "@/components/admin-shell";
 import { StatusBadge } from "@/components/status-badge";
@@ -81,6 +99,22 @@ const agendaGridHourHeight = 72;
 
 function todayInputValue() {
   return new Date().toISOString().slice(0, 10);
+}
+
+function formatSavedAt(value: Date | null) {
+  if (!value) {
+    return "";
+  }
+
+  const now = new Date();
+  const isToday = value.toDateString() === now.toDateString();
+  const time = value.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+
+  if (isToday) {
+    return `hoje às ${time}`;
+  }
+
+  return value.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" }) + ` às ${time}`;
 }
 
 function toMinutes(time: string) {
@@ -412,18 +446,36 @@ export function AgendaView({
     address: "",
     notes: "",
   });
+  const [isLocationFormOpen, setIsLocationFormOpen] = useState(false);
   const [attendanceFilter, setAttendanceFilter] = useState<AttendanceFilter>("all");
   const [availabilitySlots, setAvailabilitySlots] = useState<AvailabilitySlot[] | null>(null);
   const [availabilityEmptyReason, setAvailabilityEmptyReason] = useState("");
   const [durationMinutes, setDurationMinutes] = useState<number | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [isTesting, setIsTesting] = useState(false);
+  const [lastSavedAt, setLastSavedAt] = useState<Date | null>(null);
   const [message, setMessage] = useState<{ type: "error" | "success"; text: string } | null>(null);
 
   const activeProfessionals = useMemo(
     () => initialProfessionals.filter((professional) => professional.is_active),
     [initialProfessionals],
   );
+  const selectedProfessional = useMemo(
+    () => activeProfessionals.find((professional) => professional.id === selectedProfessionalId) ?? null,
+    [activeProfessionals, selectedProfessionalId],
+  );
+  const workdayBaseline = useMemo(
+    () => buildWorkdayDraft(selectedProfessionalId, workingHours),
+    [selectedProfessionalId, workingHours],
+  );
+  const settingsBaseline = useMemo(
+    () => buildSettingsDraft(selectedProfessionalId, settings),
+    [selectedProfessionalId, settings],
+  );
+  const hasWorkingHoursChanges = JSON.stringify(workdayDraft) !== JSON.stringify(workdayBaseline);
+  const hasSettingsChanges = JSON.stringify(settingsDraft) !== JSON.stringify(settingsBaseline);
+  const hasUnsavedChanges = hasWorkingHoursChanges || hasSettingsChanges;
+  const selectedBreakDayIsActive = workdayDraft.some((day) => day.weekday === breakDraft.weekday && day.is_active);
   const linkedServices = useMemo(() => {
     const serviceIds = new Set(
       initialLinks
@@ -631,13 +683,7 @@ export function AgendaView({
     }
   }
 
-  async function saveWorkingHours() {
-    if (!selectedProfessionalId) {
-      return;
-    }
-
-    setIsSaving(true);
-    setMessage(null);
+  async function persistWorkingHoursDraft() {
     const supabase = createClient();
 
     for (const draft of workdayDraft) {
@@ -656,27 +702,14 @@ export function AgendaView({
           : { error: null };
 
       if (result.error) {
-        setMessage({
-          type: "error",
-          text: "Não foi possível salvar os horários. Confira se o início vem antes do fim e se os intervalos do mesmo dia não se sobrepõem.",
-        });
-        setIsSaving(false);
-        return;
+        return "Não foi possível salvar os horários. Confira se o início vem antes do fim e se os intervalos do mesmo dia não se sobrepõem.";
       }
     }
 
-    await reloadSchedule();
-    setMessage({ type: "success", text: "Horários de atendimento salvos." });
-    setIsSaving(false);
+    return null;
   }
 
-  async function saveSettings() {
-    if (!selectedProfessionalId) {
-      return;
-    }
-
-    setIsSaving(true);
-    setMessage(null);
+  async function persistSettingsDraft() {
     const supabase = createClient();
     const normalizedSettingsDraft = {
       ...settingsDraft,
@@ -696,14 +729,81 @@ export function AgendaView({
     );
 
     if (error) {
-      setMessage({ type: "error", text: "Não foi possível salvar as regras de disponibilidade." });
+      return "Não foi possível salvar as alterações. Tente novamente.";
+    }
+
+    return null;
+  }
+
+  async function saveWorkingHours() {
+    if (!selectedProfessionalId) {
+      return;
+    }
+
+    setIsSaving(true);
+    setMessage(null);
+    const error = await persistWorkingHoursDraft();
+
+    if (error) {
+      setMessage({ type: "error", text: error });
       setIsSaving(false);
       return;
     }
 
     await reloadSchedule();
-    setMessage({ type: "success", text: "Regras de disponibilidade salvas." });
+    setLastSavedAt(new Date());
+    setMessage({ type: "success", text: "Alterações salvas com sucesso." });
     setIsSaving(false);
+  }
+
+  async function saveSettings() {
+    if (!selectedProfessionalId) {
+      return;
+    }
+
+    setIsSaving(true);
+    setMessage(null);
+    const error = await persistSettingsDraft();
+
+    if (error) {
+      setMessage({ type: "error", text: error });
+      setIsSaving(false);
+      return;
+    }
+
+    await reloadSchedule();
+    setLastSavedAt(new Date());
+    setMessage({ type: "success", text: "Alterações salvas com sucesso." });
+    setIsSaving(false);
+  }
+
+  async function saveAllProfessionalChanges() {
+    if (!selectedProfessionalId || !hasUnsavedChanges) {
+      return;
+    }
+
+    setIsSaving(true);
+    setMessage(null);
+    const workingHoursError = hasWorkingHoursChanges ? await persistWorkingHoursDraft() : null;
+    const settingsError = hasSettingsChanges ? await persistSettingsDraft() : null;
+    const error = workingHoursError ?? settingsError;
+
+    if (error) {
+      setMessage({ type: "error", text: error });
+      setIsSaving(false);
+      return;
+    }
+
+    await reloadSchedule();
+    setLastSavedAt(new Date());
+    setMessage({ type: "success", text: "Alterações salvas com sucesso." });
+    setIsSaving(false);
+  }
+
+  function discardProfessionalChanges() {
+    setWorkdayDraft(workdayBaseline);
+    setSettingsDraft(settingsBaseline);
+    setMessage(null);
   }
 
   async function addAttendanceLocation() {
@@ -734,6 +834,7 @@ export function AgendaView({
     }
 
     setLocationDraft({ name: "", address: "", notes: "" });
+    setIsLocationFormOpen(false);
     await reloadSchedule();
     setMessage({ type: "success", text: "Local de atendimento criado." });
     setIsSaving(false);
@@ -803,6 +904,11 @@ export function AgendaView({
 
   async function addBreak() {
     if (!selectedProfessionalId) {
+      return;
+    }
+
+    if (!selectedBreakDayIsActive) {
+      setMessage({ type: "error", text: "Este dia está sem atendimento ativo." });
       return;
     }
 
@@ -1044,40 +1150,64 @@ export function AgendaView({
         {message && <AuthNotice type={message.type} message={message.text} />}
 
         <Card>
-          <CardContent className="grid gap-4 p-5 lg:grid-cols-[1fr_auto] lg:items-end">
-            <div className="space-y-2">
-              <Label htmlFor="professional-select">Profissional</Label>
-              <select
-                id="professional-select"
-                className="h-9 w-full rounded-lg border bg-white px-3 text-sm"
-                value={selectedProfessionalId}
-                onChange={(event) => {
-                  const professionalId = event.target.value;
-                  setSelectedProfessionalId(professionalId);
-                  setWorkdayDraft(buildWorkdayDraft(professionalId, workingHours));
-                  setSettingsDraft(buildSettingsDraft(professionalId, settings));
-                  setSelectedServiceId("");
-                  setAvailabilitySlots(null);
-                  setAvailabilityEmptyReason("");
-                  setAttendanceFilter("all");
-                  setViewMode("agenda");
-                }}
-              >
-                {activeProfessionals.map((professional) => (
-                  <option key={professional.id} value={professional.id}>
-                    {professional.name}
-                  </option>
-                ))}
-              </select>
+          <CardContent className="space-y-5 p-5">
+            <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
+              <div className="space-y-1">
+                <p className="text-xs font-semibold uppercase tracking-[0.16em] text-primary">Agenda individual</p>
+                <h2 className="text-2xl font-semibold text-slate-950">
+                  Configurando agenda de {selectedProfessional?.name ?? "profissional"}
+                </h2>
+                <p className="text-sm text-muted-foreground">
+                  Horários, pausas, locais e regras abaixo valem apenas para este profissional.
+                </p>
+              </div>
+              <Badge variant="secondary" className="w-fit">
+                Configuração por profissional
+              </Badge>
             </div>
-            <div className="flex flex-col gap-2 sm:flex-row">
+
+            <div className="grid gap-3 lg:grid-cols-[1fr_auto_auto_auto] lg:items-end">
+              <div className="space-y-2">
+                <Label htmlFor="professional-select">Trocar profissional</Label>
+                <select
+                  id="professional-select"
+                  className="h-9 w-full rounded-lg border bg-white px-3 text-sm"
+                  value={selectedProfessionalId}
+                  onChange={(event) => {
+                    const professionalId = event.target.value;
+                    setSelectedProfessionalId(professionalId);
+                    setWorkdayDraft(buildWorkdayDraft(professionalId, workingHours));
+                    setSettingsDraft(buildSettingsDraft(professionalId, settings));
+                    setSelectedServiceId("");
+                    setAvailabilitySlots(null);
+                    setAvailabilityEmptyReason("");
+                    setAttendanceFilter("all");
+                    setLastSavedAt(null);
+                    setViewMode("agenda");
+                  }}
+                >
+                  {activeProfessionals.map((professional) => (
+                    <option key={professional.id} value={professional.id}>
+                      {professional.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
               <Button type="button" variant={viewMode === "agenda" ? "default" : "outline"} onClick={() => setViewMode("agenda")}>
                 <Clock className="size-4" />
                 Agenda do dia
               </Button>
-              <Button type="button" variant={viewMode === "settings" ? "default" : "outline"} onClick={() => setViewMode("settings")}>
+              <Button
+                type="button"
+                variant={viewMode === "settings" ? "default" : "outline"}
+                onClick={() => setViewMode("settings")}
+              >
                 <Settings2 className="size-4" />
-                Editar disponibilidade
+                Configurar agenda
+              </Button>
+              <Button type="button" variant="outline" disabled>
+                <Copy className="size-4" />
+                Copiar configurações
               </Button>
             </div>
           </CardContent>
@@ -1472,27 +1602,58 @@ export function AgendaView({
             {viewMode === "settings" && (
               <div className="space-y-6">
                 <div className="max-w-3xl space-y-1">
-                  <h2 className="text-2xl font-semibold text-slate-950">Configuracoes de disponibilidade</h2>
+                  <h2 className="text-2xl font-semibold text-slate-950">
+                    Disponibilidade de {selectedProfessional?.name ?? "profissional"}
+                  </h2>
                   <p className="text-sm text-muted-foreground">
-                    Defina a agenda geral do profissional. Cada serviço usa estes horários e só altera a duração configurada em Serviços.
+                    Separe horários, regras, locais e bloqueios deste profissional sem misturar com a operação da agenda do dia.
                   </p>
                 </div>
+
+                {hasUnsavedChanges && (
+                  <div className="flex flex-col gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="flex items-start gap-3">
+                      <AlertTriangle className="mt-0.5 size-4 shrink-0" />
+                      <div>
+                        <p className="font-semibold">Você tem alterações não salvas</p>
+                        <p className="text-amber-800">Salve ou descarte antes de trocar de contexto.</p>
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      <Button type="button" variant="outline" onClick={discardProfessionalChanges} disabled={isSaving}>
+                        <RotateCcw className="size-4" />
+                        Descartar
+                      </Button>
+                      <Button type="button" onClick={saveAllProfessionalChanges} disabled={isSaving}>
+                        <Save className="size-4" />
+                        Salvar alterações
+                      </Button>
+                    </div>
+                  </div>
+                )}
+
+                {!hasUnsavedChanges && lastSavedAt && (
+                  <div className="flex items-center gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-950">
+                    <CheckCircle2 className="size-4 shrink-0" />
+                    <div>
+                      <p className="font-semibold">Alterações salvas com sucesso.</p>
+                      <p className="text-emerald-800">Última atualização: {formatSavedAt(lastSavedAt)}.</p>
+                    </div>
+                  </div>
+                )}
 
                 <Card>
                   <CardHeader>
                     <CardTitle className="flex items-center gap-2">
                       <TimerReset className="size-5 text-primary" />
-                      Regras gerais
+                      Horários de atendimento
                     </CardTitle>
+                    <p className="text-sm text-muted-foreground">
+                      Marque os dias em que este profissional atende e informe o primeiro e o último horário.
+                    </p>
                   </CardHeader>
-                  <CardContent className="space-y-8">
+                  <CardContent className="space-y-4">
                     <div className="space-y-4">
-                      <div>
-                        <h3 className="font-semibold text-slate-950">Horários de atendimento</h3>
-                        <p className="text-sm text-muted-foreground">
-                          Marque os dias em que este profissional atende e informe o primeiro e o último horário.
-                        </p>
-                      </div>
                       <div className="grid gap-3">
                         {workdayDraft.map((day, index) => (
                           <div
@@ -1545,11 +1706,23 @@ export function AgendaView({
                       </div>
                       <Button onClick={saveWorkingHours} disabled={isSaving}>
                         <Save className="size-4" />
-                        Salvar horários
+                        Salvar horários de atendimento
                       </Button>
                     </div>
+                  </CardContent>
+                </Card>
 
-                    <div className="border-t pt-6">
+                <Card>
+                  <CardHeader>
+                    <CardTitle className="flex items-center gap-2">
+                      <Settings2 className="size-5 text-primary" />
+                      Regras gerais
+                    </CardTitle>
+                    <p className="text-sm text-muted-foreground">
+                      Defina antecedência, intervalo, janela de agendamento e regras de cancelamento.
+                    </p>
+                  </CardHeader>
+                  <CardContent className="space-y-5">
                       <div className="grid gap-5 lg:grid-cols-2">
                         <MinutesField
                           id="buffer-minutes"
@@ -1689,7 +1862,6 @@ export function AgendaView({
                         <Save className="size-4" />
                         Salvar configurações
                       </Button>
-                    </div>
                   </CardContent>
                 </Card>
 
@@ -1704,131 +1876,161 @@ export function AgendaView({
                     </p>
                   </CardHeader>
                   <CardContent className="space-y-6">
-                    <div className="grid gap-3 sm:grid-cols-3">
-                      {([
-                        ["in_person", "Presencial", "Atendimentos em locais físicos."],
-                        ["online", "Online", "Atendimentos com instruções online."],
-                        ["hybrid", "Presencial e online", "O cliente escolhe uma opção."],
-                      ] as const).map(([value, title, description]) => (
-                        <button
-                          key={value}
-                          type="button"
-                          onClick={() =>
-                            setSettingsDraft((current) => ({
-                              ...current,
-                              attendance_mode: value,
-                            }))
-                          }
-                          className={cn(
-                            "rounded-lg border bg-white p-4 text-left transition hover:border-primary/40",
-                            settingsDraft.attendance_mode === value && "border-primary bg-secondary ring-2 ring-primary/10",
-                          )}
-                        >
-                          <span className="font-semibold text-slate-950">{title}</span>
-                          <span className="mt-1 block text-sm text-muted-foreground">{description}</span>
-                        </button>
-                      ))}
-                    </div>
+                    <section className="space-y-4 rounded-xl border bg-white p-4">
+                      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                        <div>
+                          <h3 className="font-semibold text-slate-950">Formato de atendimento</h3>
+                          <p className="text-sm text-muted-foreground">Escolha quais formatos aparecem para o cliente.</p>
+                        </div>
+                        <Button type="button" variant="outline" onClick={saveSettings} disabled={isSaving}>
+                          <Save className="size-4" />
+                          Salvar formato de atendimento
+                        </Button>
+                      </div>
+                      <div className="grid gap-3 sm:grid-cols-3">
+                        {([
+                          ["in_person", "Presencial", "Atendimentos em locais físicos."],
+                          ["online", "Online", "Atendimentos com instruções online."],
+                          ["hybrid", "Presencial e online", "O cliente escolhe uma opção."],
+                        ] as const).map(([value, title, description]) => (
+                          <button
+                            key={value}
+                            type="button"
+                            onClick={() =>
+                              setSettingsDraft((current) => ({
+                                ...current,
+                                attendance_mode: value,
+                              }))
+                            }
+                            className={cn(
+                              "rounded-lg border bg-white p-4 text-left transition hover:border-primary/40",
+                              settingsDraft.attendance_mode === value && "border-primary bg-secondary ring-2 ring-primary/10",
+                            )}
+                          >
+                            <span className="font-semibold text-slate-950">{title}</span>
+                            <span className="mt-1 block text-sm text-muted-foreground">{description}</span>
+                          </button>
+                        ))}
+                      </div>
+                    </section>
 
                     {(settingsDraft.attendance_mode === "online" || settingsDraft.attendance_mode === "hybrid") && (
-                      <div className="space-y-2">
-                        <Label>Observação para atendimento online</Label>
-                        <Textarea
-                          value={settingsDraft.online_meeting_note}
-                          placeholder={`Ex: ${businessName} vai enviar o link antes da reunião.`}
-                          onChange={(event) =>
-                            setSettingsDraft((current) => ({
-                              ...current,
-                              online_meeting_note: event.target.value,
-                            }))
-                          }
-                        />
-                      </div>
-                    )}
-
-                    {(settingsDraft.attendance_mode === "in_person" || settingsDraft.attendance_mode === "hybrid") && (
-                      <div className="space-y-4 border-t pt-5">
-                        <div>
-                          <h3 className="font-semibold text-slate-950">Locais presenciais</h3>
-                          <p className="text-sm text-muted-foreground">
-                            Locais inativos ficam ocultos na tela pública, mas continuam no histórico de agendamentos.
-                          </p>
-                        </div>
-                        <div className="grid gap-3 lg:grid-cols-[1fr_1fr_1fr_auto] lg:items-end">
-                          <div className="space-y-2">
-                            <Label>Nome do local</Label>
-                            <Input
-                              value={locationDraft.name}
-                              placeholder="Clínica Centro"
-                              onChange={(event) => setLocationDraft((current) => ({ ...current, name: event.target.value }))}
-                            />
+                      <section className="space-y-4 rounded-xl border bg-white p-4">
+                        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                          <div>
+                            <h3 className="font-semibold text-slate-950">Instruções para atendimento online</h3>
+                            <p className="text-sm text-muted-foreground">Esta mensagem aparece no resumo do agendamento online.</p>
                           </div>
-                          <div className="space-y-2">
-                            <Label>Endereço opcional</Label>
-                            <Input
-                              value={locationDraft.address}
-                              placeholder="Rua, número, bairro"
-                              onChange={(event) => setLocationDraft((current) => ({ ...current, address: event.target.value }))}
-                            />
-                          </div>
-                          <div className="space-y-2">
-                            <Label>Observação opcional</Label>
-                            <Input
-                              value={locationDraft.notes}
-                              placeholder="Ex: sala 2"
-                              onChange={(event) => setLocationDraft((current) => ({ ...current, notes: event.target.value }))}
-                            />
-                          </div>
-                          <Button type="button" onClick={addAttendanceLocation} disabled={isSaving}>
-                            Adicionar
+                          <Button type="button" variant="outline" onClick={saveSettings} disabled={isSaving}>
+                            <Save className="size-4" />
+                            Salvar instruções
                           </Button>
                         </div>
                         <div className="space-y-2">
+                          <Label>Observação para atendimento online</Label>
+                          <Textarea
+                            value={settingsDraft.online_meeting_note}
+                            placeholder={`Ex: ${businessName} vai enviar o link antes da reunião.`}
+                            onChange={(event) =>
+                              setSettingsDraft((current) => ({
+                                ...current,
+                                online_meeting_note: event.target.value,
+                              }))
+                            }
+                          />
+                        </div>
+                      </section>
+                    )}
+
+                    {(settingsDraft.attendance_mode === "in_person" || settingsDraft.attendance_mode === "hybrid") && (
+                      <section className="space-y-4 rounded-xl border bg-white p-4">
+                        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                          <div>
+                            <h3 className="font-semibold text-slate-950">Locais presenciais</h3>
+                            <p className="text-sm text-muted-foreground">
+                              Locais inativos ficam ocultos na tela pública, mas continuam no histórico de agendamentos.
+                            </p>
+                          </div>
+                          <Button type="button" onClick={() => setIsLocationFormOpen((current) => !current)}>
+                            <Plus className="size-4" />
+                            Novo local
+                          </Button>
+                        </div>
+
+                        <div className="grid gap-3 md:grid-cols-2">
                           {selectedProfessionalLocations.length === 0 ? (
-                            <p className="rounded-lg bg-secondary p-3 text-sm text-muted-foreground">
+                            <p className="rounded-lg bg-secondary p-3 text-sm text-muted-foreground md:col-span-2">
                               Nenhum local cadastrado. O sistema usará o endereço do estabelecimento como fallback.
                             </p>
                           ) : (
                             selectedProfessionalLocations.map((location) => (
-                              <div key={location.id} className={cn("rounded-lg border bg-white p-3", !location.is_active && "opacity-60")}>
-                                <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                                  <div>
-                                    <div className="flex flex-wrap items-center gap-2">
-                                      <p className="font-semibold text-slate-950">{location.name}</p>
-                                      {location.is_primary && <Badge variant="secondary">Principal</Badge>}
-                                      {!location.is_active && <Badge variant="outline">Inativo</Badge>}
-                                    </div>
-                                    {location.address && <p className="mt-1 text-sm text-muted-foreground">{location.address}</p>}
-                                    {location.notes && <p className="mt-1 text-xs text-muted-foreground">{location.notes}</p>}
-                                  </div>
-                                  <div className="flex flex-wrap gap-2">
-                                    {location.is_active && !location.is_primary && (
-                                      <Button type="button" variant="outline" onClick={() => markAttendanceLocationAsPrimary(location.id)}>
-                                        Marcar principal
-                                      </Button>
-                                    )}
-                                    {location.is_active ? (
-                                      <Button type="button" variant="ghost" onClick={() => deactivateAttendanceLocation(location.id)}>
-                                        Desativar
-                                      </Button>
-                                    ) : (
-                                      <Button type="button" variant="outline" onClick={() => activateAttendanceLocation(location.id)}>
-                                        Reativar
-                                      </Button>
-                                    )}
-                                  </div>
+                              <div
+                                key={location.id}
+                                className={cn("rounded-xl border bg-white p-4", !location.is_active && "opacity-60")}
+                              >
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <p className="font-semibold text-slate-950">{location.name}</p>
+                                  {location.is_primary && <Badge variant="secondary">Principal</Badge>}
+                                  {!location.is_active && <Badge variant="outline">Inativo</Badge>}
+                                </div>
+                                {location.address && <p className="mt-2 text-sm text-muted-foreground">{location.address}</p>}
+                                {location.notes && <p className="mt-1 text-xs text-muted-foreground">{location.notes}</p>}
+                                <div className="mt-4 flex flex-wrap gap-2">
+                                  {location.is_active && !location.is_primary && (
+                                    <Button type="button" variant="outline" onClick={() => markAttendanceLocationAsPrimary(location.id)}>
+                                      Marcar como principal
+                                    </Button>
+                                  )}
+                                  {location.is_active ? (
+                                    <Button type="button" variant="ghost" onClick={() => deactivateAttendanceLocation(location.id)}>
+                                      Desativar
+                                    </Button>
+                                  ) : (
+                                    <Button type="button" variant="outline" onClick={() => activateAttendanceLocation(location.id)}>
+                                      Reativar
+                                    </Button>
+                                  )}
                                 </div>
                               </div>
                             ))
                           )}
                         </div>
-                      </div>
-                    )}
 
-                    <Button type="button" onClick={saveSettings} disabled={isSaving}>
-                      <Save className="size-4" />
-                      Salvar formato
-                    </Button>
+                        {isLocationFormOpen && (
+                          <div className="rounded-xl border border-dashed bg-secondary/50 p-4">
+                            <div className="grid gap-3 lg:grid-cols-[1fr_1fr_1fr_auto] lg:items-end">
+                              <div className="space-y-2">
+                                <Label>Nome do local</Label>
+                                <Input
+                                  value={locationDraft.name}
+                                  placeholder="Clínica Centro"
+                                  onChange={(event) => setLocationDraft((current) => ({ ...current, name: event.target.value }))}
+                                />
+                              </div>
+                              <div className="space-y-2">
+                                <Label>Endereço opcional</Label>
+                                <Input
+                                  value={locationDraft.address}
+                                  placeholder="Rua, número, bairro"
+                                  onChange={(event) => setLocationDraft((current) => ({ ...current, address: event.target.value }))}
+                                />
+                              </div>
+                              <div className="space-y-2">
+                                <Label>Observação opcional</Label>
+                                <Input
+                                  value={locationDraft.notes}
+                                  placeholder="Ex: sala 2"
+                                  onChange={(event) => setLocationDraft((current) => ({ ...current, notes: event.target.value }))}
+                                />
+                              </div>
+                              <Button type="button" onClick={addAttendanceLocation} disabled={isSaving}>
+                                Adicionar local
+                              </Button>
+                            </div>
+                          </div>
+                        )}
+                      </section>
+                    )}
                   </CardContent>
                 </Card>
 
@@ -1836,7 +2038,7 @@ export function AgendaView({
                   <CardHeader>
                     <CardTitle className="flex items-center gap-2">
                       <CalendarX className="size-5 text-primary" />
-                      Indisponibilidades
+                      Pausas e bloqueios
                     </CardTitle>
                     <p className="text-sm text-muted-foreground">
                       Cadastre pausas recorrentes ou bloqueie horários específicos em que você não vai atender.
@@ -1886,6 +2088,9 @@ export function AgendaView({
                                 </option>
                               ))}
                             </select>
+                            {!selectedBreakDayIsActive && (
+                              <p className="text-xs font-medium text-amber-700">Este dia está sem atendimento ativo.</p>
+                            )}
                           </div>
                           <div className="space-y-2">
                             <Label>Hora inicial</Label>
@@ -1907,7 +2112,7 @@ export function AgendaView({
                               }
                             />
                           </div>
-                          <Button onClick={addBreak} disabled={isSaving}>
+                          <Button onClick={addBreak} disabled={isSaving || !selectedBreakDayIsActive}>
                             Adicionar pausa
                           </Button>
                         </div>
@@ -2034,10 +2239,10 @@ export function AgendaView({
                   <CardHeader>
                     <CardTitle className="flex items-center gap-2">
                       <CalendarCheck className="size-5 text-primary" />
-                      Testar disponibilidade
+                      Pré-visualizar horários disponíveis
                     </CardTitle>
                     <p className="text-sm text-muted-foreground">
-                      Confira quais horários aparecerão para o cliente em uma data específica.
+                      Veja quais horários aparecerão para o cliente em uma data específica.
                     </p>
                   </CardHeader>
                   <CardContent className="space-y-4">
