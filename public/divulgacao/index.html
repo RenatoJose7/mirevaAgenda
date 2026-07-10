@@ -26,118 +26,59 @@
         <span class="brand-text">Mireva Agenda</span>
       </a>
 
-      <button class="menu-button" type="button" data-menu-button aria-label="Abrir menu">
-        <span></span>
-        <span></span>
-      </button>
+      <div class="header-mobile-actions">
+        <a class="mobile-login" href="/login">Entrar</a>
+        <button class="menu-button" type="button" data-menu-button aria-label="Abrir menu" aria-expanded="false" aria-controls="site-navigation">
+          <span></span>
+          <span></span>
+        </button>
+      </div>
 
-      <nav class="nav" data-nav>
+      <nav class="nav" data-nav id="site-navigation">
         <a href="#recursos">Recursos</a>
         <a href="#sistema">Sistema</a>
-        <a href="#whatsapp">WhatsApp</a>
         <a href="#como-funciona">Como funciona</a>
-        <a href="#publicos">Para quem é</a>
         <a href="#precos">Planos</a>
-        <a href="#teste">Teste grátis</a>
-        <a class="nav-cta" href="/">Acessar agenda</a>
+        <a class="nav-login" href="/login">Entrar</a>
+        <a class="nav-cta" href="/cadastro">Criar conta</a>
       </nav>
     </div>
   </header>
 
   <main>
     <section class="hero section" id="inicio">
-      <div class="hero-glow hero-glow-one"></div>
-      <div class="hero-glow hero-glow-two"></div>
-
-      <div class="container hero-grid">
+      <div class="container hero-shell">
         <div class="hero-content">
-          <span class="eyebrow">Agenda online para negócios com hora marcada</span>
-          <h1>Menos conversa no WhatsApp. Mais horários organizados.</h1>
-          <p class="hero-text">A Mireva Agenda ajuda seu cliente a escolher o próprio horário, enquanto você acompanha reservas, profissionais, serviços e disponibilidade em um painel simples.</p>
+          <span class="eyebrow">Agenda online para quem atende com hora marcada</span>
+          <h1>Menos mensagens.<br />Mais horários organizados.</h1>
+          <p class="hero-text">Seus clientes escolhem o próprio horário. Você acompanha reservas, equipe e disponibilidade em um painel simples.</p>
 
           <div class="hero-actions">
-            <a class="button button-primary" href="/">Começar agora</a>
-            <a class="button button-secondary" href="/">Conhecer o sistema</a>
+            <a class="button button-primary" href="/cadastro">Criar minha agenda</a>
+            <a class="hero-demo-link" href="#sistema">Ver o sistema em ação <span aria-hidden="true">↓</span></a>
           </div>
 
-          <div class="hero-proof">
-            <div>
-              <strong>Cliente agenda</strong>
-              <span>sem esperar resposta</span>
-            </div>
-            <div>
-              <strong>Painel claro</strong>
-              <span>reservas e horários livres</span>
-            </div>
-            <div>
-              <strong>Teste grátis</strong>
-              <span>valide por 7 dias</span>
-            </div>
+          <div class="hero-trust" aria-label="Benefícios principais">
+            <span>7 dias grátis</span>
+            <span>Sem instalação</span>
+            <span>Cancelamento e remarcação</span>
+            <span>Avisos por e-mail</span>
           </div>
         </div>
 
-        <div class="hero-visual" role="img" aria-label="Prévia visual do painel da Mireva Agenda">
-          <div class="dashboard-card" aria-hidden="true">
-            <div class="dashboard-topbar">
-              <div>
-                <span class="dot"></span>
-                <span class="dot"></span>
-                <span class="dot"></span>
-              </div>
-              <span class="status-pill">Agenda do dia</span>
-            </div>
-
-            <div class="dashboard-main">
-              <div class="dashboard-header">
-                <div>
-                  <small>Hoje</small>
-                  <h2>6 agendamentos</h2>
-                </div>
-                <span class="dashboard-action">+ Novo</span>
-              </div>
-
-              <div class="schedule-list">
-                <article class="schedule-item active">
-                  <time>09:00</time>
-                  <div>
-                    <h3>Corte feminino</h3>
-                    <p>Cliente confirmado</p>
-                  </div>
-                  <span>Maria</span>
-                </article>
-                <article class="schedule-item">
-                  <time>10:30</time>
-                  <div>
-                    <h3>Avaliação</h3>
-                    <p>Notificação enviada</p>
-                  </div>
-                  <span>Online</span>
-                </article>
-                <article class="schedule-item">
-                  <time>14:00</time>
-                  <div>
-                    <h3>Atendimento</h3>
-                    <p>Aguardando horário</p>
-                  </div>
-                  <span>Sala 1</span>
-                </article>
-              </div>
-            </div>
-
-            <div class="floating-card floating-card-one">
-              <span></span>
-              <div>
-                <strong>Novo agendamento</strong>
-                <p>Cliente reservou 16:30</p>
-              </div>
-            </div>
-
-            <div class="floating-card floating-card-two">
-              <strong>Horários livres</strong>
-              <p>11:00 · 15:30 · 17:00</p>
-            </div>
+        <figure class="hero-product" aria-label="Painel real da Mireva Agenda">
+          <div class="hero-product-bar">
+            <div class="product-window-dots" aria-hidden="true"><span></span><span></span><span></span></div>
+            <span>Painel da Mireva Agenda</span>
+            <strong>Produto real</strong>
           </div>
-        </div>
+          <img src="assets/screenshots/agenda-visual.png" alt="Painel da Mireva Agenda exibindo horários disponíveis e um agendamento confirmado." />
+          <figcaption class="hero-flow" aria-label="Fluxo do agendamento">
+            <span>1. Cliente escolhe o horário</span>
+            <span>2. Reserva confirmada</span>
+            <span>3. Agenda atualizada</span>
+          </figcaption>
+        </figure>
       </div>
     </section>
 
@@ -540,10 +481,6 @@
       </div>
     </div>
   </footer>
-
-  <a class="whatsapp-float" href="/" aria-label="Acessar a Mireva Agenda">
-    Acessar agenda
-  </a>
 
   <script src="script.js"></script>
 </body>
