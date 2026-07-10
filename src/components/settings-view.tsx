@@ -325,6 +325,7 @@ export function SettingsView({ business, currentPlanId }: { business: AppBusines
       description="Dados reais do estabelecimento e preferências visuais."
       businessName={businessName}
       businessLogoUrl={logoUrl}
+      publicBookingPath={publicBookingPath}
       themeKey={visibleTheme}
     >
       <div className="space-y-6">

@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { AppVersion } from "@/components/app-version";
 import { BrandMark } from "@/components/brand-mark";
+import { CopyPublicLinkButton } from "@/components/copy-public-link-button";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -163,11 +164,26 @@ function AccountNav() {
   );
 }
 
+function PublicLinkShortcut({ publicBookingPath }: { publicBookingPath?: string | null }) {
+  if (!publicBookingPath) {
+    return null;
+  }
+
+  return (
+    <div className="mb-4 rounded-xl border border-primary/15 bg-secondary/40 p-3">
+      <p className="text-xs font-semibold uppercase tracking-[0.14em] text-primary">Link público</p>
+      <p className="mt-1 text-xs leading-5 text-muted-foreground">Envie para clientes marcarem horário.</p>
+      <CopyPublicLinkButton publicPath={publicBookingPath} variant="outline" size="sm" className="mt-3 w-full" />
+    </div>
+  );
+}
+
 export function AdminShell({
   title,
   description,
   businessName,
   businessLogoUrl,
+  publicBookingPath,
   themeKey,
   unreadCount = 0,
   children,
@@ -176,6 +192,7 @@ export function AdminShell({
   description: string;
   businessName: string;
   businessLogoUrl?: string | null;
+  publicBookingPath?: string | null;
   themeKey?: string | null;
   unreadCount?: number;
   children: React.ReactNode;
@@ -190,6 +207,7 @@ export function AdminShell({
         <NavList />
         <div className="absolute bottom-6 left-5 right-5">
           <Separator className="mb-4" />
+          <PublicLinkShortcut publicBookingPath={publicBookingPath} />
           <AccountNav />
           <AppVersion className="mt-4 text-left" />
         </div>
@@ -210,6 +228,7 @@ export function AdminShell({
                   <Separator className="my-6" />
                   <NavList />
                   <Separator className="my-6" />
+                  <PublicLinkShortcut publicBookingPath={publicBookingPath} />
                   <AccountNav />
                   <AppVersion className="mt-8 text-left" />
                 </SheetContent>

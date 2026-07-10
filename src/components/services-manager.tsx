@@ -60,6 +60,7 @@ function linkKey(serviceId: string, professionalId: string) {
 export function ServicesManager({
   businessId,
   businessName,
+  businessSlug,
   themeKey,
   initialServices,
   initialProfessionals,
@@ -69,6 +70,7 @@ export function ServicesManager({
 }: {
   businessId: string;
   businessName: string;
+  businessSlug: string;
   themeKey?: string | null;
   initialServices: ServiceRecord[];
   initialProfessionals: ProfessionalRecord[];
@@ -324,6 +326,7 @@ export function ServicesManager({
       title="Serviços"
       description="Catálogo real de serviços e vínculos por profissional."
       businessName={businessName}
+      publicBookingPath={`/agendar/${businessSlug}`}
       themeKey={themeKey}
     >
       <div className="space-y-6">

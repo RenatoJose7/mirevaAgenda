@@ -37,6 +37,7 @@ export default async function AgendaPage() {
     <AgendaView
       businessId={business.id}
       businessName={business.name}
+      businessSlug={business.slug}
       themeKey={business.theme_key}
       bookingConfirmationMode={business.booking_confirmation_mode}
       initialProfessionals={professionals}

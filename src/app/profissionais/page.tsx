@@ -17,6 +17,7 @@ export default async function ProfissionaisPage() {
     <ProfessionalsManager
       businessId={business.id}
       businessName={business.name}
+      businessSlug={business.slug}
       themeKey={business.theme_key}
       initialProfessionals={professionals}
       planName={plan.name}

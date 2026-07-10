@@ -160,6 +160,7 @@ export function SubscriptionView({
       description="Plano, limites e cobrança do estabelecimento."
       businessName={business.name}
       businessLogoUrl={business.logo_url}
+      publicBookingPath={`/agendar/${business.slug}`}
       themeKey={business.theme_key}
     >
       <div className="space-y-6">

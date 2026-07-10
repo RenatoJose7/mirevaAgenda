@@ -13,11 +13,13 @@ import { cn } from "@/lib/utils";
 export function NotificationsView({
   businessId,
   businessName,
+  businessSlug,
   themeKey,
   initialNotifications,
 }: {
   businessId: string;
   businessName: string;
+  businessSlug: string;
   themeKey?: string | null;
   initialNotifications: InternalNotificationRecord[];
 }) {
@@ -55,6 +57,7 @@ export function NotificationsView({
       title="Notificacoes"
       description="Eventos internos reais do estabelecimento."
       businessName={businessName}
+      publicBookingPath={`/agendar/${businessSlug}`}
       themeKey={themeKey}
       unreadCount={unreadCount}
     >

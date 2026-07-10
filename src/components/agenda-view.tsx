@@ -390,6 +390,7 @@ function buildSettingsDraft(professionalId: string, settings: BookingSettingsRec
 export function AgendaView({
   businessId,
   businessName,
+  businessSlug,
   themeKey,
   bookingConfirmationMode,
   initialProfessionals,
@@ -406,6 +407,7 @@ export function AgendaView({
 }: {
   businessId: string;
   businessName: string;
+  businessSlug: string;
   themeKey?: string | null;
   bookingConfirmationMode: "automatic" | "manual";
   initialProfessionals: ProfessionalRecord[];
@@ -1151,6 +1153,7 @@ export function AgendaView({
       title="Agenda"
       description="Atendimentos do dia, horários livres e configuração de disponibilidade."
       businessName={businessName}
+      publicBookingPath={`/agendar/${businessSlug}`}
       themeKey={themeKey}
       unreadCount={unreadCount}
     >

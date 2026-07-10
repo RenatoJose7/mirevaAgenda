@@ -24,6 +24,7 @@ export default async function ServicosPage() {
     <ServicesManager
       businessId={business.id}
       businessName={business.name}
+      businessSlug={business.slug}
       themeKey={business.theme_key}
       initialServices={services}
       initialProfessionals={professionals}

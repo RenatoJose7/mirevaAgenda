@@ -12,6 +12,7 @@ export default async function NotificacoesPage() {
     <NotificationsView
       businessId={business.id}
       businessName={business.name}
+      businessSlug={business.slug}
       themeKey={business.theme_key}
       initialNotifications={notifications}
     />

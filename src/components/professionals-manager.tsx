@@ -56,6 +56,7 @@ function initials(name: string) {
 export function ProfessionalsManager({
   businessId,
   businessName,
+  businessSlug,
   themeKey,
   initialProfessionals,
   planName,
@@ -63,6 +64,7 @@ export function ProfessionalsManager({
 }: {
   businessId: string;
   businessName: string;
+  businessSlug: string;
   themeKey?: string | null;
   initialProfessionals: ProfessionalRecord[];
   planName: string;
@@ -200,6 +202,7 @@ export function ProfessionalsManager({
       title="Profissionais"
       description="Cadastre a equipe que poderá ser vinculada aos serviços."
       businessName={businessName}
+      publicBookingPath={`/agendar/${businessSlug}`}
       themeKey={themeKey}
     >
       <div className="space-y-6">

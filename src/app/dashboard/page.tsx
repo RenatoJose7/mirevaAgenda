@@ -1,10 +1,13 @@
-import { Bell, CalendarPlus, CalendarX, Clock, Scissors, UserCheck, Users } from "lucide-react";
+import Link from "next/link";
+import { Bell, CalendarPlus, CalendarX, CheckCircle2, Clock, ExternalLink, Scissors, UserCheck, Users } from "lucide-react";
 import { AdminShell } from "@/components/admin-shell";
+import { CopyPublicLinkButton } from "@/components/copy-public-link-button";
 import { DashboardPaymentModal } from "@/components/dashboard-payment-modal";
 import { MetricCard } from "@/components/metric-card";
 import { SectionHeading } from "@/components/section-heading";
 import { StatusBadge } from "@/components/status-badge";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { requireBusiness } from "@/lib/auth/server";
 import {
@@ -12,7 +15,9 @@ import {
   getNotificationsForBusiness,
   getProfessionalsForBusiness,
   getServicesForBusiness,
+  getWorkingHoursForBusiness,
 } from "@/lib/business/server";
+import { cn } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
 
@@ -26,12 +31,49 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
   const paymentStatus = normalizePaymentStatus(Array.isArray(params?.pagamento) ? params?.pagamento[0] : params?.pagamento);
   const today = new Date().toISOString().slice(0, 10);
   const month = today.slice(0, 7);
-  const [appointments, services, professionals, notifications] = await Promise.all([
+  const [appointments, services, professionals, workingHours, notifications] = await Promise.all([
     getAppointmentsForBusiness(business.id, { from: `${month}-01`, limit: 300 }),
     getServicesForBusiness(business.id),
     getProfessionalsForBusiness(business.id),
+    getWorkingHoursForBusiness(business.id),
     getNotificationsForBusiness(business.id),
   ]);
+  const publicBookingPath = `/agendar/${business.slug}`;
+  const hasProfessional = professionals.some((item) => item.is_active);
+  const hasService = services.some((item) => item.is_active);
+  const hasWorkingHours = workingHours.some((item) => item.is_active);
+  const setupSteps = [
+    {
+      title: "Cadastre quem atende",
+      description: "Adicione pelo menos uma pessoa que poderá receber agendamentos.",
+      href: "/profissionais",
+      action: "Abrir profissionais",
+      done: hasProfessional,
+    },
+    {
+      title: "Cadastre o que será agendado",
+      description: "Crie os serviços e vincule cada um aos profissionais certos.",
+      href: "/servicos",
+      action: "Abrir serviços",
+      done: hasService,
+    },
+    {
+      title: "Configure os horários",
+      description: "Defina os dias e horários em que cada profissional atende.",
+      href: "/agenda",
+      action: "Configurar agenda",
+      done: hasWorkingHours,
+    },
+    {
+      title: "Revise sua página pública",
+      description: "Veja como o cliente vai encontrar seus serviços.",
+      href: publicBookingPath,
+      action: "Ver página",
+      done: hasProfessional && hasService && hasWorkingHours,
+      external: true,
+    },
+  ];
+  const completedSetupSteps = setupSteps.filter((step) => step.done).length;
   const todayAppointments = appointments.filter((item) => item.appointment_date === today && item.status !== "cancelled");
   const monthAppointments = appointments.filter((item) => item.appointment_date.startsWith(month));
   const cancelled = monthAppointments.filter((item) => item.status === "cancelled");
@@ -53,10 +95,72 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
       description="Resumo real do estabelecimento."
       businessName={business.name}
       themeKey={business.theme_key}
+      publicBookingPath={publicBookingPath}
       unreadCount={notifications.filter((item) => !item.is_read).length}
     >
       <DashboardPaymentModal paymentStatus={paymentStatus} businessName={business.name} />
       <div className="space-y-6">
+        <Card className="border-primary/15 bg-white shadow-sm">
+          <CardContent className="space-y-5 p-5 sm:p-6">
+            <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">Comece por aqui</p>
+                <h2 className="mt-2 text-2xl font-semibold text-slate-950">Prepare sua agenda para receber clientes</h2>
+                <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
+                  Siga estes passos na ordem. Quando todos estiverem prontos, compartilhe seu link de agendamento.
+                </p>
+              </div>
+              <div className="rounded-xl border border-primary/15 bg-secondary/40 px-4 py-3 text-sm">
+                <p className="font-semibold text-slate-950">{completedSetupSteps}/{setupSteps.length} passos prontos</p>
+                <p className="text-muted-foreground">Configuração inicial</p>
+              </div>
+            </div>
+
+            <div className="grid gap-3 lg:grid-cols-2">
+              {setupSteps.map((step, index) => (
+                <div
+                  key={step.title}
+                  className={cn(
+                    "flex flex-col gap-4 rounded-xl border p-4 sm:flex-row sm:items-center sm:justify-between",
+                    step.done ? "border-emerald-200 bg-emerald-50/70" : "border-primary/15 bg-secondary/25",
+                  )}
+                >
+                  <div className="flex gap-3">
+                    <span
+                      className={cn(
+                        "grid size-9 shrink-0 place-items-center rounded-full border text-sm font-semibold",
+                        step.done
+                          ? "border-emerald-300 bg-white text-emerald-700"
+                          : "border-primary/25 bg-white text-primary",
+                      )}
+                    >
+                      {step.done ? <CheckCircle2 className="size-4" /> : index + 1}
+                    </span>
+                    <div>
+                      <p className="font-semibold text-slate-950">{step.title}</p>
+                      <p className="mt-1 text-sm text-muted-foreground">{step.description}</p>
+                    </div>
+                  </div>
+                  <Button asChild variant={step.done ? "outline" : "default"} size="sm" className="w-full sm:w-auto">
+                    <Link href={step.href} prefetch={false} target={step.external ? "_blank" : undefined}>
+                      {step.action}
+                      {step.external && <ExternalLink className="size-3.5" />}
+                    </Link>
+                  </Button>
+                </div>
+              ))}
+            </div>
+
+            <div className="flex flex-col gap-3 rounded-xl border border-primary/15 bg-primary/5 p-4 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <p className="font-semibold text-slate-950">Link para clientes agendarem</p>
+                <p className="mt-1 break-all text-sm text-muted-foreground">{publicBookingPath}</p>
+              </div>
+              <CopyPublicLinkButton publicPath={publicBookingPath} className="w-full sm:w-auto" />
+            </div>
+          </CardContent>
+        </Card>
+
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <MetricCard label="Atendimentos hoje" value={String(todayAppointments.length)} helper="Dados reais" icon={UserCheck} />
           <MetricCard label="Total do mês" value={String(monthAppointments.length)} helper="Agendamentos do mês" icon={CalendarPlus} />
