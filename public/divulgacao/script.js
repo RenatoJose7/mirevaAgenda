@@ -1,15 +1,6 @@
 const header = document.querySelector('[data-header]');
 const menuButton = document.querySelector('[data-menu-button]');
 const nav = document.querySelector('[data-nav]');
-const whatsappLinks = document.querySelectorAll('[data-whatsapp-link]');
-
-whatsappLinks.forEach((link) => {
-  link.href = '/cadastro';
-  link.removeAttribute('target');
-  link.removeAttribute('rel');
-  link.textContent = 'Ver mais';
-});
-
 function updateHeader() {
   if (window.scrollY > 20) {
     header.classList.add('scrolled');
