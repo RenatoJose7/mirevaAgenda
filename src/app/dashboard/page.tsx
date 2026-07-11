@@ -74,6 +74,7 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
     },
   ];
   const completedSetupSteps = setupSteps.filter((step) => step.done).length;
+  const isInitialSetupComplete = completedSetupSteps === setupSteps.length;
   const todayAppointments = appointments.filter((item) => item.appointment_date === today && item.status !== "cancelled");
   const monthAppointments = appointments.filter((item) => item.appointment_date.startsWith(month));
   const cancelled = monthAppointments.filter((item) => item.status === "cancelled");
@@ -100,8 +101,9 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
     >
       <DashboardPaymentModal paymentStatus={paymentStatus} businessName={business.name} />
       <div className="space-y-6">
-        <Card className="border-primary/15 bg-white shadow-sm">
-          <CardContent className="space-y-5 p-5 sm:p-6">
+        {!isInitialSetupComplete && (
+          <Card className="border-primary/15 bg-white shadow-sm">
+            <CardContent className="space-y-5 p-5 sm:p-6">
             <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
               <div>
                 <p className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">Comece por aqui</p>
@@ -158,8 +160,9 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
               </div>
               <CopyPublicLinkButton publicPath={publicBookingPath} className="w-full sm:w-auto" />
             </div>
-          </CardContent>
-        </Card>
+            </CardContent>
+          </Card>
+        )}
 
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <MetricCard label="Atendimentos hoje" value={String(todayAppointments.length)} helper="Dados reais" icon={UserCheck} />

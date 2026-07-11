@@ -147,6 +147,10 @@ function trimTime(value: string | null | undefined) {
   return value ? value.slice(0, 5) : "";
 }
 
+function timeRangesOverlap(startA: number, endA: number, startB: string, endB: string) {
+  return startA < toMinutes(endB) && endA > toMinutes(startB);
+}
+
 function formatCustomerPhone(value: string) {
   return formatWhatsappInput(value) || value;
 }
@@ -568,13 +572,33 @@ export function AgendaView({
   );
   const agendaRows = useMemo(() => {
     const rows = new Map<string, AppointmentRecord | null>();
+    const hasFullDayBlock = professionalBlocks.some(
+      (block) => block.block_date === agendaDate && block.is_full_day,
+    );
 
     selectedDayHours.forEach((hour) => {
       const start = toMinutes(hour.start_time);
       const end = toMinutes(hour.end_time);
 
       for (let current = start; current < end; current += 30) {
-        rows.set(toTime(current), null);
+        const rowEnd = Math.min(current + 30, end);
+        const overlapsBreak = professionalBreaks.some(
+          (item) =>
+            item.weekday === selectedWeekday &&
+            timeRangesOverlap(current, rowEnd, item.start_time, item.end_time),
+        );
+        const overlapsBlock = professionalBlocks.some(
+          (block) =>
+            block.block_date === agendaDate &&
+            !block.is_full_day &&
+            block.start_time &&
+            block.end_time &&
+            timeRangesOverlap(current, rowEnd, block.start_time, block.end_time),
+        );
+
+        if (!hasFullDayBlock && !overlapsBreak && !overlapsBlock) {
+          rows.set(toTime(current), null);
+        }
       }
     });
 
@@ -583,7 +607,7 @@ export function AgendaView({
     });
 
     return Array.from(rows.entries()).sort(([a], [b]) => a.localeCompare(b));
-  }, [filteredDayAppointments, selectedDayHours]);
+  }, [agendaDate, filteredDayAppointments, professionalBlocks, professionalBreaks, selectedDayHours, selectedWeekday]);
   const agendaGrid = useMemo(() => {
     const workStarts = selectedDayHours.map((hour) => toMinutes(hour.start_time));
     const workEnds = selectedDayHours.map((hour) => toMinutes(hour.end_time));
