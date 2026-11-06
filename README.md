@@ -1,36 +1,84 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Mireva Agenda — Plataforma de agendamentos
 
-## Getting Started
+**Aplicação web para negócios que trabalham com horários marcados, com gestão de profissionais, serviços, disponibilidade e reservas.**
 
-First, run the development server:
+[![Next.js](https://img.shields.io/badge/Next.js-000000?logo=nextdotjs&logoColor=white)](https://nextjs.org/)
+[![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
+[![Supabase](https://img.shields.io/badge/Supabase-3FCF8E?logo=supabase&logoColor=black)](https://supabase.com/)
+[![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-06B6D4?logo=tailwindcss&logoColor=white)](https://tailwindcss.com/)
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+**[Acessar a aplicação](https://mireva-agenda.vercel.app/)**
+
+## Visão geral
+
+O Mireva Agenda foi criado para digitalizar o atendimento de estabelecimentos que dependem de agendamentos. A aplicação reúne uma jornada pública de reserva e um espaço de gestão para profissionais e estabelecimentos.
+
+## Áreas presentes no projeto
+
+- Cadastro, autenticação e onboarding.
+- Painel de controle e configurações.
+- Gerenciamento de serviços e profissionais.
+- Organização de agenda e cálculo de disponibilidade.
+- Página pública para encontrar negócios e realizar reservas.
+- Módulos de notificação, divulgação e assinatura.
+- Camadas específicas para pagamentos, e-mails e integração com Supabase.
+
+> A estrutura do repositório inclui os módulos listados; disponibilidade comercial, integração externa e execução em produção dependem das configurações do ambiente.
+
+## Stack
+
+| Camada | Tecnologias |
+| --- | --- |
+| Aplicação web | Next.js 16, React 19, TypeScript |
+| Interface | Tailwind CSS, componentes baseados em shadcn/Base UI e Lucide |
+| Dados e autenticação | Supabase |
+| Formulários | React Hook Form e Zod |
+| E-mail | Resend |
+| Testes | Testes da lógica de disponibilidade e QA do agendamento público |
+
+## Arquitetura simplificada
+
+```text
+src/
+├── app/
+│   ├── dashboard/
+│   ├── agenda/
+│   ├── agendar/
+│   ├── api/
+│   ├── auth/
+│   ├── profissionais/
+│   └── servicos/
+├── components/
+└── lib/
+    ├── appointments/
+    ├── availability/
+    ├── auth/
+    ├── email/
+    ├── payments/
+    └── supabase/
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Desenvolvimento local
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+Pré-requisitos: Node.js, npm e configuração de ambiente para os serviços usados no projeto.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```bash
+npm install
+npm run dev
+```
 
-## Learn More
+Abra `http://localhost:3000`. Para verificar a lógica de disponibilidade:
 
-To learn more about Next.js, take a look at the following resources:
+```bash
+npm test
+```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+O script `npm run test:qa-public-booking` cobre verificações adicionais do fluxo público. Configure suas variáveis de ambiente sem publicar segredos.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Contexto
 
-## Deploy on Vercel
+Produto desenvolvido no contexto da **Mireva Design & Sistemas**, reunindo interface, regras de negócio e integrações para apoiar a operação de serviços por agendamento.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+---
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+**[Renato José](https://github.com/RenatoJose7)** · **[Mireva](https://mirevadesign.com.br/)**
