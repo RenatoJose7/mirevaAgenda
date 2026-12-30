@@ -1,84 +1,59 @@
-# Mireva Agenda — Plataforma de agendamentos
+# Mireva Agenda
 
-**Aplicação web para negócios que trabalham com horários marcados, com gestão de profissionais, serviços, disponibilidade e reservas.**
+Agenda online para negócios que atendem com hora marcada. O estabelecimento define quem atende, quais serviços oferece e quando trabalha. O cliente escolhe um horário pela página pública e recebe uma confirmação.
 
-[![Next.js](https://img.shields.io/badge/Next.js-000000?logo=nextdotjs&logoColor=white)](https://nextjs.org/)
-[![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
-[![Supabase](https://img.shields.io/badge/Supabase-3FCF8E?logo=supabase&logoColor=black)](https://supabase.com/)
-[![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-06B6D4?logo=tailwindcss&logoColor=white)](https://tailwindcss.com/)
+Um horário livre no calendário pode ser curto demais para um serviço. Se o profissional faz uma pausa ao meio-dia, uma sessão de uma hora não cabe às 11h30. O cálculo de disponibilidade leva em conta a duração do serviço, o expediente, as pausas e as reservas existentes.
 
-**[Acessar a aplicação](https://mireva-agenda.vercel.app/)**
+[Abrir o Mireva Agenda](https://mireva-agenda.vercel.app/)
 
-## Visão geral
+![Painel do estabelecimento no computador](preview-dashboard-desktop.png)
 
-O Mireva Agenda foi criado para digitalizar o atendimento de estabelecimentos que dependem de agendamentos. A aplicação reúne uma jornada pública de reserva e um espaço de gestão para profissionais e estabelecimentos.
+## O que já funciona
 
-## Áreas presentes no projeto
+- **Estabelecimento** — cadastro, configuração de profissionais, serviços, vínculos entre eles e horários de trabalho.
+- **Cliente** — consulta de disponibilidade, reserva, remarcação e cancelamento por link.
+- **Agenda** — nova verificação do horário ao confirmar a reserva. Se duas pessoas escolherem a mesma vaga, a segunda tentativa recebe um aviso de conflito.
 
-- Cadastro, autenticação e onboarding.
-- Painel de controle e configurações.
-- Gerenciamento de serviços e profissionais.
-- Organização de agenda e cálculo de disponibilidade.
-- Página pública para encontrar negócios e realizar reservas.
-- Módulos de notificação, divulgação e assinatura.
-- Camadas específicas para pagamentos, e-mails e integração com Supabase.
+![Confirmação de uma reserva](preview-confirmacao-desktop.png)
 
-> A estrutura do repositório inclui os módulos listados; disponibilidade comercial, integração externa e execução em produção dependem das configurações do ambiente.
+## Como é feito
 
-## Stack
+| Parte | Tecnologia |
+|---|---|
+| Aplicação | Next.js 16, React 19 e TypeScript |
+| Interface e formulários | Tailwind CSS, React Hook Form e Zod |
+| Banco e autenticação | Supabase e PostgreSQL com políticas de acesso por estabelecimento |
+| Regras de horário | [Cálculo de disponibilidade](src/lib/availability) |
+| Integrações opcionais | Resend para e-mails e preparação para pagamentos com Asaas |
 
-| Camada | Tecnologias |
-| --- | --- |
-| Aplicação web | Next.js 16, React 19, TypeScript |
-| Interface | Tailwind CSS, componentes baseados em shadcn/Base UI e Lucide |
-| Dados e autenticação | Supabase |
-| Formulários | React Hook Form e Zod |
-| E-mail | Resend |
-| Testes | Testes da lógica de disponibilidade e QA do agendamento público |
+A [API pública](src/app/api/public) consulta os horários e recebe as reservas. No painel, o vínculo da conta com o estabelecimento define quais dados ela pode acessar. As regras de isolamento estão documentadas no [guia de estabilização](docs/estabilizacao-mvp.md).
 
-## Arquitetura simplificada
+## Rodar
 
-```text
-src/
-├── app/
-│   ├── dashboard/
-│   ├── agenda/
-│   ├── agendar/
-│   ├── api/
-│   ├── auth/
-│   ├── profissionais/
-│   └── servicos/
-├── components/
-└── lib/
-    ├── appointments/
-    ├── availability/
-    ├── auth/
-    ├── email/
-    ├── payments/
-    └── supabase/
-```
-
-## Desenvolvimento local
-
-Pré-requisitos: Node.js, npm e configuração de ambiente para os serviços usados no projeto.
+Com Node.js 22 e npm, execute na raiz do projeto.
 
 ```bash
-npm install
+npm ci
+cp -n .env.example .env.local
+```
+
+Se já existe um `.env.local`, preserve o arquivo. Siga o [guia de configuração do Supabase](docs/supabase-novo-projeto.md) para aplicar as migrações em um projeto de teste e preencher a URL, a chave pública e a chave de serviço. Mantenha `SUPABASE_SERVICE_ROLE_KEY` somente no servidor.
+
+```bash
 npm run dev
 ```
 
-Abra `http://localhost:3000`. Para verificar a lógica de disponibilidade:
+Abra <http://localhost:3000>. O envio de e-mails vem desligado no arquivo de exemplo. A [preparação de pagamentos](docs/pagamentos-preparacao.md) tem configuração separada.
 
-```bash
-npm test
-```
+## Conferir
 
-O script `npm run test:qa-public-booking` cobre verificações adicionais do fluxo público. Configure suas variáveis de ambiente sem publicar segredos.
+| Comando | O que faz |
+|---|---|
+| `npm test` | Compila e testa o cálculo de disponibilidade |
+| `npm run lint` | Analisa o código com ESLint |
+| `npm run build` | Gera a versão de produção |
+| `npm run test:qa-public-booking` | Testa a reserva pela API com a aplicação em execução |
 
-## Contexto
+Use um **Supabase de teste** para a última verificação. O [script](scripts/qa-public-booking.mjs) cria um estabelecimento temporário, reserva um horário, tenta reservar a mesma vaga, remarca e cancela. Ao final, tenta excluir o estabelecimento criado.
 
-Produto desenvolvido no contexto da **Mireva Design & Sistemas**, reunindo interface, regras de negócio e integrações para apoiar a operação de serviços por agendamento.
-
----
-
-**[Renato José](https://github.com/RenatoJose7)** · **[Mireva](https://mirevadesign.com.br/)**
+Produto da [Mireva Design & Sistemas](https://mirevadesign.com.br/) · [Renato José](https://github.com/RenatoJose7)
